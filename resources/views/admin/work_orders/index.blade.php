@@ -367,6 +367,12 @@
                             <label class="w-full px-3 py-2 flex items-center gap-2 text-xs hover:bg-indigo-50 cursor-pointer select-none transition-colors" :class="selected.includes(ot) ? 'bg-indigo-50/70 text-indigo-900 font-semibold' : 'text-slate-700'">
                                 <input type="checkbox" :value="ot" :checked="selected.includes(ot)" @change="toggle(ot)" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
                                 <span x-text="ot" class="truncate flex-1"></span>
+                                <template x-if="ot.toLowerCase() === 'returned'">
+                                    <span class="inline-flex items-center gap-1 px-1.5 py-0.5 text-3xs font-bold bg-rose-100 text-rose-700 rounded">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                                        Status
+                                    </span>
+                                </template>
                             </label>
                         </template>
                     </div>
@@ -1123,7 +1129,10 @@
                 return craftsmen.filter(c => c.name.toLowerCase().includes(this.craftsmanSearch.toLowerCase()));
             },
             get filteredOrderType() {
-                const orderTypes = @js($orderTypes ?? []);
+                let orderTypes = [...(@js($orderTypes ?? []))];
+                if (!orderTypes.some(ot => ot.toLowerCase() === 'returned')) {
+                    orderTypes.push('Returned');
+                }
                 if(!this.orderSearch) return orderTypes;
                 return orderTypes.filter(ot => ot.toLowerCase().includes(this.orderSearch.toLowerCase()));
             },

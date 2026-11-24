@@ -1715,9 +1715,12 @@ class WorkOrderController extends Controller
 
         $adminOrderTypes = WorkOrder::whereNotNull('order_type')->where('order_type', '!=', '')->distinct()->orderBy('order_type')->pluck('order_type');
         if ($adminOrderTypes->isEmpty()) {
-            $adminOrderTypes = collect(['Regular', 'Custom', 'Urgent', 'Repair', 'ESO']);
+            $adminOrderTypes = collect(['Regular', 'Custom', 'Urgent', 'Repair', 'ESO', 'Returned']);
         } elseif (! $adminOrderTypes->contains(fn ($val) => strcasecmp($val, 'ESO') === 0)) {
             $adminOrderTypes->push('ESO');
+        }
+        if (! $adminOrderTypes->contains(fn ($val) => strcasecmp($val, 'Returned') === 0)) {
+            $adminOrderTypes->push('Returned');
         }
         $adminOrderTypes = $adminOrderTypes->sort()->values();
 
@@ -2361,27 +2364,51 @@ class WorkOrderController extends Controller
         }
 
         $hasEso = false;
+        $hasReturned = false;
         $otherTypes = [];
         foreach ($orderTypes as $type) {
             if (strcasecmp($type, 'ESO') === 0) {
                 $hasEso = true;
+            } elseif (strcasecmp($type, 'Returned') === 0) {
+                $hasReturned = true;
             } else {
                 $otherTypes[] = $type;
             }
         }
 
-        $query->where(function ($q) use ($hasEso, $otherTypes) {
+        $query->where(function ($q) use ($hasEso, $hasReturned, $otherTypes) {
+            $hasCondition = false;
+
             if (! empty($otherTypes)) {
                 $q->whereIn('order_type', $otherTypes);
+                $hasCondition = true;
             }
 
             if ($hasEso) {
-                if (! empty($otherTypes)) {
+                if ($hasCondition) {
                     $q->orWhere('order_type', 'ESO')
                       ->orWhere('reference_no', 'like', '%ESO%');
                 } else {
-                    $q->where('order_type', 'ESO')
-                      ->orWhere('reference_no', 'like', '%ESO%');
+                    $q->where(function ($sub) {
+                        $sub->where('order_type', 'ESO')
+                            ->orWhere('reference_no', 'like', '%ESO%');
+                    });
+                    $hasCondition = true;
+                }
+            }
+
+            if ($hasReturned) {
+                $returnedCondition = function ($sub) {
+                    $sub->where('status', 'returned')
+                        ->orWhere('return_count', '>', 0)
+                        ->orWhere('order_type', 'Returned');
+                };
+
+                if ($hasCondition) {
+                    $q->orWhere($returnedCondition);
+                } else {
+                    $q->where($returnedCondition);
+                    $hasCondition = true;
                 }
             }
         });
