@@ -58,6 +58,12 @@ class CraftsmanImageController extends Controller
      */
     public function show(Request $request, Craftsman $craftsman): View
     {
+        $allowedPerPage = [10, 20, 30, 50, 100, 200];
+        $perPage = (int) $request->query('per_page', 20);
+        if (! in_array($perPage, $allowedPerPage, true)) {
+            $perPage = 20;
+        }
+
         $stats = [
             'total' => $craftsman->designCodes()->count(),
             'with_images' => $craftsman->designCodes()->whereNotNull('design_codes.image')->where('design_codes.image', '!=', '')->count(),
@@ -130,7 +136,7 @@ class CraftsmanImageController extends Controller
             });
         }
 
-        $designCodes = $query->orderBy('design_codes.code')->paginate(16)->withQueryString();
+        $designCodes = $query->orderBy('design_codes.code')->paginate($perPage)->withQueryString();
 
         // Product names associated with this craftsman and their assigned design codes
         $productNames = DB::table('work_orders')
@@ -199,6 +205,6 @@ class CraftsmanImageController extends Controller
                 ->values();
         }
 
-        return view('admin.craftsman_images.show', compact('craftsman', 'designCodes', 'stats', 'productNames', 'nicknames'));
+        return view('admin.craftsman_images.show', compact('craftsman', 'designCodes', 'stats', 'productNames', 'nicknames', 'perPage', 'allowedPerPage'));
     }
 }

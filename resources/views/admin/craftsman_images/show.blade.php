@@ -77,7 +77,7 @@
 
     <!-- Stats & Filter Pills -->
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <a href="{{ route('admin.craftsman_images.show', ['craftsman' => $craftsman, 'search' => request('search'), 'product_name' => request('product_name'), 'nickname' => request('nickname')]) }}"
+        <a href="{{ route('admin.craftsman_images.show', ['craftsman' => $craftsman, 'search' => request('search'), 'product_name' => request('product_name'), 'nickname' => request('nickname'), 'per_page' => request('per_page')]) }}"
            class="p-4 rounded-xl border transition-all {{ !request('filter') ? 'bg-indigo-50/70 border-indigo-200 ring-1 ring-indigo-500/20' : 'bg-white border-slate-200 hover:border-slate-300' }}">
             <div class="flex items-center justify-between">
                 <div>
@@ -93,7 +93,7 @@
             <p class="text-xs text-slate-400 mt-2">All design codes mapped to this craftsman</p>
         </a>
 
-        <a href="{{ route('admin.craftsman_images.show', ['craftsman' => $craftsman, 'filter' => 'with_image', 'search' => request('search'), 'product_name' => request('product_name'), 'nickname' => request('nickname')]) }}"
+        <a href="{{ route('admin.craftsman_images.show', ['craftsman' => $craftsman, 'filter' => 'with_image', 'search' => request('search'), 'product_name' => request('product_name'), 'nickname' => request('nickname'), 'per_page' => request('per_page')]) }}"
            class="p-4 rounded-xl border transition-all {{ request('filter') === 'with_image' ? 'bg-emerald-50/70 border-emerald-200 ring-1 ring-emerald-500/20' : 'bg-white border-slate-200 hover:border-slate-300' }}">
             <div class="flex items-center justify-between">
                 <div>
@@ -109,7 +109,7 @@
             <p class="text-xs text-slate-400 mt-2">Design codes having a photo uploaded</p>
         </a>
 
-        <a href="{{ route('admin.craftsman_images.show', ['craftsman' => $craftsman, 'filter' => 'without_image', 'search' => request('search'), 'product_name' => request('product_name'), 'nickname' => request('nickname')]) }}"
+        <a href="{{ route('admin.craftsman_images.show', ['craftsman' => $craftsman, 'filter' => 'without_image', 'search' => request('search'), 'product_name' => request('product_name'), 'nickname' => request('nickname'), 'per_page' => request('per_page')]) }}"
            class="p-4 rounded-xl border transition-all {{ request('filter') === 'without_image' ? 'bg-amber-50/70 border-amber-200 ring-1 ring-amber-500/20' : 'bg-white border-slate-200 hover:border-slate-300' }}">
             <div class="flex items-center justify-between">
                 <div>
@@ -131,6 +131,9 @@
         <form method="GET" action="{{ route('admin.craftsman_images.show', $craftsman) }}" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             @if(request('filter'))
                 <input type="hidden" name="filter" value="{{ request('filter') }}">
+            @endif
+            @if(request('per_page'))
+                <input type="hidden" name="per_page" value="{{ request('per_page') }}">
             @endif
 
             <!-- Keyword Search -->
@@ -288,10 +291,34 @@
         @endforelse
     </div>
 
-    <!-- Pagination -->
-    @if($designCodes->hasPages())
-        <div class="bg-white px-6 py-4 rounded-xl border border-slate-200 shadow-sm">
-            {{ $designCodes->links() }}
+    <!-- Pagination & Per Page Selector -->
+    @if($designCodes->total() > 0)
+        <div class="bg-white px-6 py-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <form method="GET" action="{{ route('admin.craftsman_images.show', $craftsman) }}" class="flex items-center gap-2 text-xs text-slate-500">
+                @foreach(request()->except(['per_page', 'page']) as $name => $val)
+                    @if(is_array($val))
+                        @foreach($val as $item)
+                            <input type="hidden" name="{{ $name }}[]" value="{{ $item }}">
+                        @endforeach
+                    @else
+                        <input type="hidden" name="{{ $name }}" value="{{ $val }}">
+                    @endif
+                @endforeach
+                <label for="per_page_select" class="font-medium text-slate-600">Show:</label>
+                <select id="per_page_select" name="per_page" onchange="this.form.submit()" class="border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white text-xs font-semibold text-slate-700 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                    @foreach($allowedPerPage ?? [10, 20, 30, 50, 100, 200] as $limit)
+                        <option value="{{ $limit }}" {{ (int) ($perPage ?? 20) === (int) $limit ? 'selected' : '' }}>{{ $limit }}</option>
+                    @endforeach
+                </select>
+                <span>designs per page</span>
+                <span class="text-slate-400 ml-1">({{ $designCodes->firstItem() ?? 0 }}-{{ $designCodes->lastItem() ?? 0 }} of {{ $designCodes->total() }})</span>
+            </form>
+
+            @if($designCodes->hasPages())
+                <div>
+                    {{ $designCodes->links() }}
+                </div>
+            @endif
         </div>
     @endif
 
