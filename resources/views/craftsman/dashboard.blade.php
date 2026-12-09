@@ -13,7 +13,7 @@
         </h2>
         
         <div class="grid grid-cols-2 gap-4 sm:gap-6">
-            <!-- Today In Process -->
+            <!-- Overall Pending (In Process, Allocated, Partially Completed, Returned) -->
             <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow duration-300 relative overflow-hidden group">
                 <!-- Subtle background decoration -->
                 <div class="absolute -right-4 -top-4 w-24 h-24 bg-amber-50 rounded-full opacity-50 group-hover:scale-110 transition-transform duration-500"></div>
@@ -23,7 +23,7 @@
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                     </div>
                     <div>
-                        <div class="text-3xl font-extrabold text-slate-800 tracking-tight">{{ $counts['today_in_process'] }}</div>
+                        <div class="text-3xl font-extrabold text-slate-800 tracking-tight">{{ $counts['overall_pending'] }}</div>
                         <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider mt-1 block">Order Pending</span>
                     </div>
                 </div>

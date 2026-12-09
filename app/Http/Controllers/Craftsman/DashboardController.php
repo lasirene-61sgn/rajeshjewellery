@@ -28,8 +28,9 @@ class DashboardController extends Controller
             'today_completed' => (clone $ordersQuery)->where('status', 'completed')->whereDate('updated_at', Carbon::today())->count(),
 
             // Overall Stats
-            'overall_new'     => (clone $ordersQuery)->whereIn('status', ['pending', 'allocated'])->count(),
-            'overall_rejected'=> (clone $ordersQuery)->where('status', 'returned')->count(),
+            'overall_new'       => (clone $ordersQuery)->whereIn('status', ['pending', 'allocated'])->count(),
+            'overall_pending'   => (clone $ordersQuery)->whereIn('status', ['in_process', 'allocated', 'partially_completed', 'returned'])->count(),
+            'overall_rejected'  => (clone $ordersQuery)->where('status', 'returned')->count(),
             'overall_completed' => (clone $ordersQuery)->where('status', 'for_approval')->count(),
             'overall_overdue' => (clone $ordersQuery)->where('status', '!=', 'completed')
                                 ->where(function ($q) use ($today) {
