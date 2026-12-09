@@ -140,7 +140,8 @@ class ApiEndpointsTest extends TestCase
         // 2a. Admin query with ?tabs=in_process
         $woTabsFilterRes = $this->withToken($token)->getJson('/api/work-orders?tabs=in_process');
         $woTabsFilterRes->assertOk()
-            ->assertJsonPath('data.current_tab', 'in_process');
+            ->assertJsonPath('data.current_tab', 'in_process')
+            ->assertJsonMissingPath('data.filters');
 
         // 2b. Common Work Orders tabs endpoint
         $tabsRes = $this->withToken($token)->getJson('/api/work-orders/tabs');
@@ -236,6 +237,7 @@ class ApiEndpointsTest extends TestCase
         $inProcessRes = $this->withToken($token)->getJson('/api/work-orders?tabs=in_process');
         $inProcessRes->assertOk()
             ->assertJsonPath('data.current_tab', 'in_process')
+            ->assertJsonMissingPath('data.filters')
             ->assertJsonCount(1, 'data.items');
 
         // 4. Common Submit action
@@ -716,5 +718,133 @@ class ApiEndpointsTest extends TestCase
         // 5. Test admin web view with order_type=ESO
         $webRes = $this->actingAs($admin, 'admin')->get(route('admin.work_orders.index', ['order_type' => 'ESO']));
         $webRes->assertOk();
+    }
+
+    public function test_work_orders_tabs_supports_craftsman_id_name_and_aliases(): void
+    {
+        $admin = Admin::create([
+            'name'      => 'Admin Tabs Test',
+            'email'     => 'admin_tabs_' . uniqid() . '@example.com',
+            'password'  => Hash::make('secret123'),
+            'is_active' => true,
+        ]);
+        $token = $admin->createToken('admin-tabs-test')->plainTextToken;
+
+        $craftsmanA = Craftsman::create([
+            'name'      => 'Craftsman Alpha ' . uniqid(),
+            'email'     => 'alpha_' . uniqid() . '@example.com',
+            'mobile'    => '92' . rand(10000000, 99999999),
+            'password'  => Hash::make('secret123'),
+            'is_active' => true,
+        ]);
+        $craftsmanB = Craftsman::create([
+            'name'      => 'Craftsman Beta ' . uniqid(),
+            'email'     => 'beta_' . uniqid() . '@example.com',
+            'mobile'    => '93' . rand(10000000, 99999999),
+            'password'  => Hash::make('secret123'),
+            'is_active' => true,
+        ]);
+
+        WorkOrder::create([
+            'work_order_no' => 'WO-TAB-A1-' . uniqid(),
+            'reference_no'  => 'REF-TAB-A1',
+            'craftsman_id'  => $craftsmanA->id,
+            'status'        => 'allocated',
+            'product_name'  => 'Alpha Ring',
+            'design_code'   => 'DC-TAB-A1',
+            'target_weight' => 5.000,
+            'quantity'      => 1,
+        ]);
+
+        WorkOrder::create([
+            'work_order_no' => 'WO-TAB-B1-' . uniqid(),
+            'reference_no'  => 'REF-TAB-B1',
+            'craftsman_id'  => $craftsmanB->id,
+            'status'        => 'in_process',
+            'product_name'  => 'Beta Chain',
+            'design_code'   => 'DC-TAB-B1',
+            'target_weight' => 8.000,
+            'quantity'      => 1,
+        ]);
+
+        $this->withToken($token)->getJson("/api/work-orders/tabs?craftsman_id={$craftsmanA->id}")
+            ->assertOk()
+            ->assertJsonPath('data.counts.all', 1)
+            ->assertJsonPath('data.counts.allocated', 1);
+
+        $this->withToken($token)->getJson('/api/work-orders/tabs?craftsman_name=' . urlencode($craftsmanA->name))
+            ->assertOk()
+            ->assertJsonPath('data.counts.all', 1)
+            ->assertJsonPath('data.counts.allocated', 1);
+
+        $this->withToken($token)->getJson('/api/work-orders/tabs?craftsman=' . urlencode($craftsmanA->name))
+            ->assertOk()
+            ->assertJsonPath('data.counts.all', 1)
+            ->assertJsonPath('data.counts.allocated', 1);
+
+        $this->withToken($token)->getJson('/api/work-orders/tabs?craftsman_id=' . urlencode($craftsmanB->name))
+            ->assertOk()
+            ->assertJsonPath('data.counts.all', 1)
+            ->assertJsonPath('data.counts.in_process', 1);
+
+        // Inactive craftsmen with allocated work orders must also appear in craftsman filter lists
+        $inactiveAllocated = Craftsman::create([
+            'name'      => 'Craftsman Inactive Allocated ' . uniqid(),
+            'email'     => 'inactive_alloc_' . uniqid() . '@example.com',
+            'mobile'    => '94' . rand(10000000, 99999999),
+            'password'  => Hash::make('secret123'),
+            'is_active' => false,
+        ]);
+
+        WorkOrder::create([
+            'work_order_no' => 'WO-TAB-INACT-' . uniqid(),
+            'reference_no'  => 'REF-TAB-INACT',
+            'craftsman_id'  => $inactiveAllocated->id,
+            'status'        => 'allocated',
+            'product_name'  => 'Inactive Craftsman Ring',
+            'design_code'   => 'DC-TAB-INACT',
+            'target_weight' => 4.000,
+            'quantity'      => 1,
+        ]);
+
+        $tabsAllRes = $this->withToken($token)->getJson('/api/work-orders/tabs');
+        $tabsAllRes->assertOk();
+        $this->assertTrue(collect($tabsAllRes->json('data.craftsman_names'))->contains($inactiveAllocated->name));
+
+        $craftsmenFilterRes = $this->withToken($token)->getJson('/api/work-orders/craftsmen');
+        $craftsmenFilterRes->assertOk();
+        $this->assertTrue(collect($craftsmenFilterRes->json('craftsman_names'))->contains($inactiveAllocated->name));
+
+        $allFiltersRes = $this->withToken($token)->getJson('/api/work-orders/filters');
+        $allFiltersRes->assertOk();
+        $this->assertTrue(collect($allFiltersRes->json('data.craftsmen'))->pluck('name')->contains($inactiveAllocated->name));
+
+        // Exact product_name filtering: filtering by "Chain" must not include "Mugappa Chain"
+        WorkOrder::create([
+            'work_order_no' => 'WO-PROD-CH-' . uniqid(),
+            'reference_no'  => 'REF-PROD-CH',
+            'status'        => 'pending',
+            'product_name'  => 'Chain',
+            'design_code'   => 'DC-CH-01',
+            'target_weight' => 3.000,
+            'quantity'      => 1,
+        ]);
+        WorkOrder::create([
+            'work_order_no' => 'WO-PROD-MUG-' . uniqid(),
+            'reference_no'  => 'REF-PROD-MUG',
+            'status'        => 'pending',
+            'product_name'  => 'Mugappa Chain',
+            'design_code'   => 'DC-MUG-01',
+            'target_weight' => 6.000,
+            'quantity'      => 1,
+        ]);
+
+        $chainOnlyRes = $this->withToken($token)->getJson('/api/work-orders/tabs?product_name=Chain');
+        $chainOnlyRes->assertOk()
+            ->assertJsonPath('data.counts.all', 1);
+
+        $mugappaOnlyRes = $this->withToken($token)->getJson('/api/work-orders/tabs?product_name=' . urlencode('Mugappa Chain'));
+        $mugappaOnlyRes->assertOk()
+            ->assertJsonPath('data.counts.all', 1);
     }
 }

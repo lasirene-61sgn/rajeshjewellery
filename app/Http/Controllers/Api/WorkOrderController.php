@@ -8,6 +8,7 @@ use App\Models\Craftsman;
 use App\Models\DesignCode;
 use App\Models\WorkOrder;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,6 +50,10 @@ class WorkOrderController extends Controller
 
         if ($user instanceof Admin) {
             $data = $this->getAdminTabsAndCounts($request);
+            $craftsmen = $this->getAdminCraftsmenForFilter();
+            $data['craftsmen'] = $craftsmen;
+            $data['craftsman_names'] = $craftsmen->pluck('name')->filter()->values();
+
             return response()->json([
                 'success' => true,
                 'role'    => 'admin',
@@ -222,7 +227,11 @@ class WorkOrderController extends Controller
             if ($request->has($key)) {
                 $val = $request->input($key);
                 // If passed as flag without value or flag string (?design_nickname or ?design_nickname= or ?design_nickname=all)
-                if ($val === null || $val === '' || in_array(strtolower(trim((string) $val)), ['1', 'true', 'all', 'yes', 'list', 'filter', 'options'], true)) {
+                $normalizedVal = is_array($val) ? '' : strtolower(trim((string) $val));
+                if ($val === null || $val === '' || in_array($normalizedVal, ['true', 'all', 'yes', 'list', 'filter', 'options'], true)) {
+                    return true;
+                }
+                if ($normalizedVal === '1' && ! $request->hasAny(['tab', 'tabs', 'status', 'page', 'current_page', 'per_page', 'limit'])) {
                     return true;
                 }
 
@@ -466,17 +475,12 @@ class WorkOrderController extends Controller
      */
     protected function getCraftsmanFilterResponse(Request $request): JsonResponse
     {
-        $query = Craftsman::where(function ($q) {
-            $q->where('is_active', true)->orWhereNull('is_active');
-        })->orderBy('name');
+        $search = ($request->filled('q') || $request->filled('search'))
+            ? trim((string) ($request->q ?? $request->search))
+            : null;
 
-        if ($request->filled('q') || $request->filled('search')) {
-            $q = trim((string) ($request->q ?? $request->search));
-            $query->where(fn ($sub) => $sub->where('name', 'like', "%{$q}%")->orWhere('mobile', 'like', "%{$q}%"));
-        }
-
-        $craftsmen = $query->get(['id', 'name', 'mobile', 'email']);
-        $names = $craftsmen->pluck('name')->values();
+        $craftsmen = $this->getAdminCraftsmenForFilter($search);
+        $names = $craftsmen->pluck('name')->filter()->values();
 
         return response()->json([
             'success'         => true,
@@ -488,6 +492,20 @@ class WorkOrderController extends Controller
             'craftsmen'       => $craftsmen,
             'items'           => $craftsmen,
         ]);
+    }
+
+    /**
+     * Fetch all craftsmen for Admin filter dropdowns (including inactive craftsmen with allocated work orders).
+     */
+    protected function getAdminCraftsmenForFilter(?string $search = null): Collection
+    {
+        $query = Craftsman::query()->orderBy('name');
+
+        if ($search !== null && $search !== '') {
+            $query->where(fn ($sub) => $sub->where('name', 'like', "%{$search}%")->orWhere('mobile', 'like', "%{$search}%"));
+        }
+
+        return $query->get(['id', 'name', 'mobile', 'email']);
     }
 
     /**
@@ -617,7 +635,7 @@ class WorkOrderController extends Controller
                 $orderTypes->push('ESO');
             }
             $orderTypes = $orderTypes->sort()->values();
-            $craftsmen = Craftsman::where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'))->orderBy('name')->get(['id', 'name', 'mobile', 'email']);
+            $craftsmen = $this->getAdminCraftsmenForFilter();
             $designNicknames = DesignCode::whereNotNull('nickname')->where('nickname', '!=', '')->orderBy('nickname')->pluck('nickname')->unique()->values();
             $categories = WorkOrder::whereNotNull('category')->where('category', '!=', '')->distinct()->orderBy('category')->pluck('category')->values();
             $subcategories = WorkOrder::whereNotNull('subcategory')->where('subcategory', '!=', '')->distinct()->orderBy('subcategory')->pluck('subcategory')->values();
@@ -1594,90 +1612,9 @@ class WorkOrderController extends Controller
 
         $query = WorkOrder::with('craftsman');
 
-        // 1. Reference number filter (supports ref_no, reference_no, array, comma/space separated)
-        $refInput = $request->input('ref_no') ?? $request->input('reference_no');
-        if (! blank($refInput)) {
-            $this->applyRefNoFilter($query, $refInput);
-        }
-
-        // 2. Keyword & multi-token search
-        if ($request->filled('search')) {
-            $this->applySearchFilter($query, $request->search);
-        }
-
-        // 3. Dropdown Filters
-        if ($request->filled('category')) {
-            $query->where('category', $request->category);
-        }
-
-        if ($request->filled('subcategory')) {
-            $query->where('subcategory', $request->subcategory);
-        }
-
-        if ($request->filled('craftsman_id')) {
-            $craftsmanId = (int) $request->craftsman_id;
-            $query->where(function ($q) use ($craftsmanId) {
-                $q->where('craftsman_id', $craftsmanId)
-                    ->orWhereExists(function ($sub) use ($craftsmanId) {
-                        $sub->select(DB::raw(1))
-                            ->from('design_codes')
-                            ->join('craftsman_design_code', 'design_codes.id', '=', 'craftsman_design_code.design_code_id')
-                            ->whereColumn('design_codes.code', 'work_orders.design_code')
-                            ->where('craftsman_design_code.craftsman_id', $craftsmanId);
-                    });
-            });
-        }
-
-        if ($request->filled('design_code')) {
-            $query->where('design_code', $request->design_code);
-        }
-
-        if ($request->filled('product_name')) {
-            $query->where('product_name', 'like', "%" . trim($request->product_name) . "%");
-        }
-
-        $orderTypeInput = $request->input('order_type');
-        if (! empty($orderTypeInput)) {
-            $this->applyOrderTypeFilter($query, $orderTypeInput);
-        }
-
-        if ($request->filled('nickname')) {
-            $nickFilter = trim($request->nickname);
-            $query->where(function ($q) use ($nickFilter) {
-                $q->where('design_nickname', $nickFilter)
-                    ->orWhereExists(function ($sub) use ($nickFilter) {
-                        $sub->select(DB::raw(1))
-                            ->from('design_codes')
-                            ->whereColumn('design_codes.code', 'work_orders.design_code')
-                            ->where('design_codes.nickname', $nickFilter);
-                    });
-            });
-        }
-
-        // 4. Date Filters
-        $fromDate = $request->input('from_date') ?? $request->input('date_from');
-        if (! blank($fromDate)) {
-            $query->whereDate('created_at', '>=', $fromDate);
-        }
-
-        $toDate = $request->input('to_date') ?? $request->input('date_to');
-        if (! blank($toDate)) {
-            $query->whereDate('created_at', '<=', $toDate);
-        }
-
-        if ($request->filled('due_date_from')) {
-            $query->whereDate('due_date', '>=', $request->due_date_from);
-        }
-        if ($request->filled('due_date_to')) {
-            $query->whereDate('due_date', '<=', $request->due_date_to);
-        }
-
-        if ($request->filled('return_due_date_from')) {
-            $query->whereDate('return_due_date', '>=', $request->return_due_date_from);
-        }
-        if ($request->filled('return_due_date_to')) {
-            $query->whereDate('return_due_date', '<=', $request->return_due_date_to);
-        }
+        // 1-4. Apply shared filters and Admin craftsman filter
+        $this->applyCommonWorkOrderFilters($query, $request);
+        $this->applyCraftsmanFilter($query, $request);
 
         $baseQuery = clone $query;
         $tabData = $this->getAdminTabsAndCounts($request, $baseQuery);
@@ -1728,7 +1665,7 @@ class WorkOrderController extends Controller
             'design_codes'     => DesignCode::orderBy('code')->pluck('code')->values(),
             'product_names'    => WorkOrder::whereNotNull('product_name')->where('product_name', '!=', '')->distinct()->orderBy('product_name')->pluck('product_name')->values(),
             'order_types'      => $adminOrderTypes,
-            'craftsmen'        => Craftsman::where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'))->orderBy('name')->get(['id', 'name', 'mobile']),
+            'craftsmen'        => $this->getAdminCraftsmenForFilter()->map->only(['id', 'name', 'mobile'])->values(),
             'design_nicknames' => DesignCode::whereNotNull('nickname')->where('nickname', '!=', '')->orderBy('nickname')->pluck('nickname')->unique()->values(),
             'categories'       => WorkOrder::whereNotNull('category')->where('category', '!=', '')->distinct()->orderBy('category')->pluck('category')->values(),
             'subcategories'    => WorkOrder::whereNotNull('subcategory')->where('subcategory', '!=', '')->distinct()->orderBy('subcategory')->pluck('subcategory')->values(),
@@ -1753,7 +1690,6 @@ class WorkOrderController extends Controller
                 'search_tokens'      => $searchTokens,
                 'search_token_count' => count($searchTokens),
                 'filter_options'     => $filterOptions,
-                'filters'            => $filterOptions,
                 'items'              => $items,
                 'data'               => $items,
                 'pagination'         => $pagination,
@@ -1772,71 +1708,7 @@ class WorkOrderController extends Controller
 
         $query = WorkOrder::where('craftsman_id', $craftsman->id);
 
-        // 1. Reference number filter (supports ref_no, reference_no, array, comma/space separated)
-        $refInput = $request->input('ref_no') ?? $request->input('reference_no');
-        if (! blank($refInput)) {
-            $this->applyRefNoFilter($query, $refInput);
-        }
-
-        // 2. Keyword & multi-token search
-        if ($request->filled('search')) {
-            $this->applySearchFilter($query, $request->search);
-        }
-
-        if ($request->filled('category')) {
-            $query->where('category', $request->category);
-        }
-
-        if ($request->filled('subcategory')) {
-            $query->where('subcategory', $request->subcategory);
-        }
-
-        if ($request->filled('design_code')) {
-            $query->where('design_code', $request->design_code);
-        }
-
-        if ($request->filled('product_name')) {
-            $query->where('product_name', 'like', "%" . trim($request->product_name) . "%");
-        }
-
-        $orderTypeInput = $request->input('order_type');
-        if (! empty($orderTypeInput)) {
-            $this->applyOrderTypeFilter($query, $orderTypeInput);
-        }
-
-        if ($request->filled('nickname')) {
-            $nickname = trim($request->nickname);
-            $query->where(function ($q) use ($nickname) {
-                $q->where('design_nickname', $nickname)
-                    ->orWhereIn('design_code', function ($sub) use ($nickname) {
-                        $sub->select('code')->from('design_codes')->where('nickname', $nickname);
-                    });
-            });
-        }
-
-        $fromDate = $request->input('from_date') ?? $request->input('date_from');
-        if (! blank($fromDate)) {
-            $query->whereDate('created_at', '>=', $fromDate);
-        }
-
-        $toDate = $request->input('to_date') ?? $request->input('date_to');
-        if (! blank($toDate)) {
-            $query->whereDate('created_at', '<=', $toDate);
-        }
-
-        if ($request->filled('due_date_from')) {
-            $query->whereDate('due_date', '>=', $request->due_date_from);
-        }
-        if ($request->filled('due_date_to')) {
-            $query->whereDate('due_date', '<=', $request->due_date_to);
-        }
-
-        if ($request->filled('return_due_date_from')) {
-            $query->whereDate('return_due_date', '>=', $request->return_due_date_from);
-        }
-        if ($request->filled('return_due_date_to')) {
-            $query->whereDate('return_due_date', '<=', $request->return_due_date_to);
-        }
+        $this->applyCommonWorkOrderFilters($query, $request);
 
         $baseQuery = clone $query;
 
@@ -1915,7 +1787,6 @@ class WorkOrderController extends Controller
                 'search_tokens'      => $searchTokens,
                 'search_token_count' => count($searchTokens),
                 'filter_options'     => $craftsmanFilterOptions,
-                'filters'            => $craftsmanFilterOptions,
                 'items'              => $items,
                 'data'               => $items,
                 'pagination'         => $pagination,
@@ -2023,55 +1894,8 @@ class WorkOrderController extends Controller
         if ($baseQuery === null) {
             $baseQuery = WorkOrder::query();
 
-            $refInput = $request->input('ref_no') ?? $request->input('reference_no');
-            if (! blank($refInput)) {
-                $this->applyRefNoFilter($baseQuery, $refInput);
-            }
-            if ($request->filled('search')) {
-                $this->applySearchFilter($baseQuery, $request->search);
-            }
-            if ($request->filled('category')) {
-                $baseQuery->where('category', $request->category);
-            }
-            if ($request->filled('subcategory')) {
-                $baseQuery->where('subcategory', $request->subcategory);
-            }
-            if ($request->filled('craftsman_id')) {
-                $craftsmanId = (int) $request->craftsman_id;
-                $baseQuery->where(function ($q) use ($craftsmanId) {
-                    $q->where('craftsman_id', $craftsmanId)
-                        ->orWhereExists(function ($sub) use ($craftsmanId) {
-                            $sub->select(DB::raw(1))->from('design_codes')
-                                ->join('craftsman_design_code', 'design_codes.id', '=', 'craftsman_design_code.design_code_id')
-                                ->whereColumn('design_codes.code', 'work_orders.design_code')
-                                ->where('craftsman_design_code.craftsman_id', $craftsmanId);
-                        });
-                });
-            }
-            if ($request->filled('design_code')) {
-                $baseQuery->where('design_code', $request->design_code);
-            }
-            if ($request->filled('product_name')) {
-                $baseQuery->where('product_name', 'like', "%" . trim($request->product_name) . "%");
-            }
-            $orderTypeInput = $request->input('order_type');
-            if (! empty($orderTypeInput)) {
-                $this->applyOrderTypeFilter($baseQuery, $orderTypeInput);
-            }
-            $fromDate = $request->input('from_date') ?? $request->input('date_from');
-            if (! blank($fromDate)) {
-                $baseQuery->whereDate('created_at', '>=', $fromDate);
-            }
-            $toDate = $request->input('to_date') ?? $request->input('date_to');
-            if (! blank($toDate)) {
-                $baseQuery->whereDate('created_at', '<=', $toDate);
-            }
-            if ($request->filled('due_date_from')) {
-                $baseQuery->whereDate('due_date', '>=', $request->due_date_from);
-            }
-            if ($request->filled('due_date_to')) {
-                $baseQuery->whereDate('due_date', '<=', $request->due_date_to);
-            }
+            $this->applyCommonWorkOrderFilters($baseQuery, $request);
+            $this->applyCraftsmanFilter($baseQuery, $request);
         }
 
         $counts = [
@@ -2194,52 +2018,7 @@ class WorkOrderController extends Controller
         if ($baseQuery === null) {
             $baseQuery = WorkOrder::where('craftsman_id', $craftsman->id);
 
-            $refInput = $request->input('ref_no') ?? $request->input('reference_no');
-            if (! blank($refInput)) {
-                $this->applyRefNoFilter($baseQuery, $refInput);
-            }
-            if ($request->filled('search')) {
-                $this->applySearchFilter($baseQuery, $request->search);
-            }
-            if ($request->filled('category')) {
-                $baseQuery->where('category', $request->category);
-            }
-            if ($request->filled('subcategory')) {
-                $baseQuery->where('subcategory', $request->subcategory);
-            }
-            if ($request->filled('design_code')) {
-                $baseQuery->where('design_code', $request->design_code);
-            }
-            if ($request->filled('product_name')) {
-                $baseQuery->where('product_name', 'like', "%" . trim($request->product_name) . "%");
-            }
-            $orderTypeInput = $request->input('order_type');
-            if (! empty($orderTypeInput)) {
-                $this->applyOrderTypeFilter($baseQuery, $orderTypeInput);
-            }
-            if ($request->filled('nickname')) {
-                $nickname = trim($request->nickname);
-                $baseQuery->where(function ($q) use ($nickname) {
-                    $q->where('design_nickname', $nickname)
-                        ->orWhereIn('design_code', function ($sub) use ($nickname) {
-                            $sub->select('code')->from('design_codes')->where('nickname', $nickname);
-                        });
-                });
-            }
-            $fromDate = $request->input('from_date') ?? $request->input('date_from');
-            if (! blank($fromDate)) {
-                $baseQuery->whereDate('created_at', '>=', $fromDate);
-            }
-            $toDate = $request->input('to_date') ?? $request->input('date_to');
-            if (! blank($toDate)) {
-                $baseQuery->whereDate('created_at', '<=', $toDate);
-            }
-            if ($request->filled('due_date_from')) {
-                $baseQuery->whereDate('due_date', '>=', $request->due_date_from);
-            }
-            if ($request->filled('due_date_to')) {
-                $baseQuery->whereDate('due_date', '<=', $request->due_date_to);
-            }
+            $this->applyCommonWorkOrderFilters($baseQuery, $request);
         }
 
         $counts = [
@@ -2340,6 +2119,178 @@ class WorkOrderController extends Controller
             'counts' => $counts,
             'tabs'   => $tabs,
         ];
+    }
+
+    /**
+     * Apply shared search, attribute, and date filters to a work orders query.
+     */
+    protected function applyCommonWorkOrderFilters(mixed $query, Request $request): void
+    {
+        $refInput = $request->input('ref_no') ?? $request->input('reference_no');
+        if (! blank($refInput)) {
+            $this->applyRefNoFilter($query, $refInput);
+        }
+
+        if ($request->filled('search')) {
+            $this->applySearchFilter($query, $request->search);
+        }
+
+        if ($request->filled('category')) {
+            $query->where('category', $request->category);
+        }
+
+        if ($request->filled('subcategory')) {
+            $query->where('subcategory', $request->subcategory);
+        }
+
+        if ($request->filled('design_code')) {
+            $query->where('design_code', $request->design_code);
+        }
+
+        if ($request->filled('product_name')) {
+            $productInput = $request->input('product_name');
+            if (is_array($productInput)) {
+                $products = array_values(array_filter(array_map(fn ($v) => trim((string) $v), $productInput), fn ($v) => $v !== ''));
+                if (! empty($products)) {
+                    $query->whereIn('product_name', $products);
+                }
+            } else {
+                $query->where('product_name', trim((string) $productInput));
+            }
+        }
+
+        $orderTypeInput = $request->input('order_type');
+        if (! empty($orderTypeInput)) {
+            $this->applyOrderTypeFilter($query, $orderTypeInput);
+        }
+
+        $nicknameInput = $request->input('nickname') ?? $request->input('design_nickname');
+        if (! blank($nicknameInput)) {
+            $nickFilter = trim((string) $nicknameInput);
+            $query->where(function ($q) use ($nickFilter) {
+                $q->where('design_nickname', $nickFilter)
+                    ->orWhereExists(function ($sub) use ($nickFilter) {
+                        $sub->select(DB::raw(1))
+                            ->from('design_codes')
+                            ->whereColumn('design_codes.code', 'work_orders.design_code')
+                            ->where('design_codes.nickname', $nickFilter);
+                    });
+            });
+        }
+
+        $fromDate = $request->input('from_date') ?? $request->input('date_from');
+        if (! blank($fromDate)) {
+            $query->whereDate('created_at', '>=', $fromDate);
+        }
+
+        $toDate = $request->input('to_date') ?? $request->input('date_to');
+        if (! blank($toDate)) {
+            $query->whereDate('created_at', '<=', $toDate);
+        }
+
+        if ($request->filled('due_date_from')) {
+            $query->whereDate('due_date', '>=', $request->due_date_from);
+        }
+        if ($request->filled('due_date_to')) {
+            $query->whereDate('due_date', '<=', $request->due_date_to);
+        }
+
+        if ($request->filled('return_due_date_from')) {
+            $query->whereDate('return_due_date', '>=', $request->return_due_date_from);
+        }
+        if ($request->filled('return_due_date_to')) {
+            $query->whereDate('return_due_date', '<=', $request->return_due_date_to);
+        }
+    }
+
+    /**
+     * Apply Admin-side craftsman filter supporting IDs, names, mobiles, comma-separated lists, and arrays.
+     */
+    protected function applyCraftsmanFilter(mixed $query, Request $request): void
+    {
+        $idKeys = ['craftsman_id', 'craftsman_ids'];
+        $nameKeys = ['craftsman', 'craftsmen', 'craftsman_name', 'craftsman_names', 'worker', 'workers'];
+
+        $tokens = [];
+        foreach (array_merge($idKeys, $nameKeys) as $key) {
+            if (! $request->filled($key)) {
+                continue;
+            }
+
+            $raw = $request->input($key);
+            $items = is_array($raw) ? $raw : [$raw];
+            $isIdKey = in_array($key, $idKeys, true);
+
+            foreach ($items as $item) {
+                if (is_array($item)) {
+                    continue;
+                }
+                $split = preg_split('/[\r\n,;]+/', (string) $item, -1, PREG_SPLIT_NO_EMPTY);
+                foreach ($split as $token) {
+                    $token = trim($token);
+                    if ($token !== '' && strcasecmp($token, 'all') !== 0) {
+                        $tokens[] = ['value' => $token, 'is_id_key' => $isIdKey];
+                    }
+                }
+            }
+        }
+
+        if (empty($tokens)) {
+            return;
+        }
+
+        $craftsmanIds = [];
+        foreach ($tokens as $entry) {
+            $val = $entry['value'];
+
+            if (ctype_digit($val)) {
+                $numericVal = (int) $val;
+                if ($entry['is_id_key'] || Craftsman::where('id', $numericVal)->exists()) {
+                    if ($numericVal > 0) {
+                        $craftsmanIds[] = $numericVal;
+                    }
+                    continue;
+                }
+            }
+
+            $matchedIds = Craftsman::query()
+                ->where(function ($q) use ($val) {
+                    $q->where('name', $val)->orWhere('mobile', $val);
+                })
+                ->pluck('id')
+                ->all();
+
+            if (empty($matchedIds)) {
+                $matchedIds = Craftsman::query()
+                    ->where(function ($q) use ($val) {
+                        $q->where('name', 'like', "%{$val}%")->orWhere('mobile', 'like', "%{$val}%");
+                    })
+                    ->pluck('id')
+                    ->all();
+            }
+
+            foreach ($matchedIds as $id) {
+                $craftsmanIds[] = (int) $id;
+            }
+        }
+
+        $craftsmanIds = array_values(array_unique($craftsmanIds));
+
+        if (empty($craftsmanIds)) {
+            $query->whereRaw('1 = 0');
+            return;
+        }
+
+        $query->where(function ($q) use ($craftsmanIds) {
+            $q->whereIn('craftsman_id', $craftsmanIds)
+                ->orWhereExists(function ($sub) use ($craftsmanIds) {
+                    $sub->select(DB::raw(1))
+                        ->from('design_codes')
+                        ->join('craftsman_design_code', 'design_codes.id', '=', 'craftsman_design_code.design_code_id')
+                        ->whereColumn('design_codes.code', 'work_orders.design_code')
+                        ->whereIn('craftsman_design_code.craftsman_id', $craftsmanIds);
+                });
+        });
     }
 
     /**
