@@ -239,11 +239,6 @@ class WorkOrderController extends Controller
                 if ($request->has('q') || $request->has('search_filter')) {
                     return true;
                 }
-
-                // If not an order table navigation query (no tab, status, page, per_page, search, ref_no)
-                if (! $request->has('tab') && ! $request->has('status') && ! $request->has('page') && ! $request->has('per_page') && ! $request->has('search') && ! $request->has('ref_no') && ! $request->has('reference_no')) {
-                    return true;
-                }
             }
         }
 
@@ -2225,7 +2220,20 @@ class WorkOrderController extends Controller
                 if (is_array($item)) {
                     continue;
                 }
-                $split = preg_split('/[\r\n,;]+/', (string) $item, -1, PREG_SPLIT_NO_EMPTY);
+                $trimmedItem = trim((string) $item);
+                if (str_starts_with($trimmedItem, '[') && str_ends_with($trimmedItem, ']')) {
+                    $decoded = json_decode($trimmedItem, true);
+                    if (is_array($decoded)) {
+                        foreach ($decoded as $val) {
+                            $val = trim((string) $val);
+                            if ($val !== '' && strcasecmp($val, 'all') !== 0) {
+                                $tokens[] = ['value' => $val, 'is_id_key' => $isIdKey];
+                            }
+                        }
+                        continue;
+                    }
+                }
+                $split = preg_split('/[\r\n,;]+/', $trimmedItem, -1, PREG_SPLIT_NO_EMPTY);
                 foreach ($split as $token) {
                     $token = trim($token);
                     if ($token !== '' && strcasecmp($token, 'all') !== 0) {

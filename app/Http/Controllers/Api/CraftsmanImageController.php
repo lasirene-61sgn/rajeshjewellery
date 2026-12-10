@@ -91,23 +91,22 @@ class CraftsmanImageController extends Controller
         $pagination = $this->formatPagination($paginator);
 
         return response()->json([
-            'success'        => true,
-            'role'           => 'admin',
-            'pagination'     => $pagination,
-            'meta'           => $pagination,
-            'current_page'   => $pagination['current_page'],
-            'last_page'      => $pagination['last_page'],
-            'per_page'       => $pagination['per_page'],
-            'total'          => $pagination['total'],
-            'from'           => $pagination['from'],
-            'to'             => $pagination['to'],
-            'has_more_pages' => $pagination['has_more_pages'],
-            'data'           => array_merge([
+            'success'          => true,
+            'role'             => 'admin',
+            'pagination'       => $pagination,
+            'current_page'     => $pagination['current_page'],
+            'current_page_url' => $pagination['current_page_url'],
+            'last_page'        => $pagination['last_page'],
+            'per_page'         => $pagination['per_page'],
+            'total'            => $pagination['total'],
+            'from'             => $pagination['from'],
+            'to'               => $pagination['to'],
+            'has_more_pages'   => $pagination['has_more_pages'],
+            'data'             => array_merge([
                 'stats'      => $stats,
                 'items'      => $items,
                 'data'       => $items,
                 'pagination' => $pagination,
-                'meta'       => $pagination,
             ], $pagination),
         ]);
     }
@@ -260,8 +259,8 @@ class CraftsmanImageController extends Controller
             'nicknames'        => $nicknames,
             'items'            => $items,
             'pagination'       => $pagination,
-            'meta'             => $pagination,
             'current_page'     => $pagination['current_page'],
+            'current_page_url' => $pagination['current_page_url'],
             'last_page'        => $pagination['last_page'],
             'per_page'         => $pagination['per_page'],
             'total'            => $pagination['total'],
@@ -284,7 +283,6 @@ class CraftsmanImageController extends Controller
                 'items'            => $items,
                 'data'             => $items,
                 'pagination'       => $pagination,
-                'meta'             => $pagination,
             ], $pagination),
         ]);
     }
@@ -737,8 +735,9 @@ class CraftsmanImageController extends Controller
     protected function formatPagination($paginator): array
     {
         return [
-            'current_page'   => $paginator->currentPage(),
-            'first_page_url' => $paginator->url(1),
+            'current_page'     => $paginator->currentPage(),
+            'current_page_url' => $paginator->url($paginator->currentPage()),
+            'first_page_url'   => $paginator->url(1),
             'from'           => $paginator->firstItem(),
             'last_page'      => $paginator->lastPage(),
             'last_page_url'  => $paginator->url($paginator->lastPage()),
