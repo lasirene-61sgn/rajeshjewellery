@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exports\CraftsmanAllExport;
 use App\Exports\WorkOrdersExport;
 use App\Http\Controllers\Controller;
 use App\Models\Craftsman;
@@ -1488,5 +1489,268 @@ class WorkOrderController extends Controller
                 }
             }
         });
+    }
+
+    /**
+     * Display the Craftsman All grouped work-orders summary page (regardless of status tab).
+     */
+    public function craftsmanAll(Request $request): View
+    {
+        $report = $this->buildCraftsmanAllData($request);
+        $craftsmen = Craftsman::orderBy('name')->get(['id', 'name']);
+
+        return view('admin.work_orders.craftsman_all', [
+            'groupedByCraftsman' => $report['grouped_by_craftsman'],
+            'flatRows'           => $report['flat_rows'],
+            'summary'            => $report['summary'],
+            'craftsmen'          => $craftsmen,
+        ]);
+    }
+
+    /**
+     * Download the Craftsman All grouped work-orders report as Excel (.xlsx).
+     */
+    public function craftsmanAllExport(Request $request): BinaryFileResponse|RedirectResponse
+    {
+        $report = $this->buildCraftsmanAllData($request);
+
+        if ($report['flat_rows']->isEmpty()) {
+            return back()->with('error', 'No work orders found to export.');
+        }
+
+        $fileName = 'craftsman_all_work_orders_' . Carbon::now()->format('Y-m-d_His') . '.xlsx';
+
+        return Excel::download(new CraftsmanAllExport($report['flat_rows']), $fileName);
+    }
+
+    /**
+     * Render a print-ready A4 view for saving/printing Craftsman All as PDF.
+     */
+    public function craftsmanAllPrint(Request $request): View
+    {
+        $report = $this->buildCraftsmanAllData($request);
+
+        $selectedCraftsmanName = null;
+        if ($request->filled('craftsman_id')) {
+            if ($request->craftsman_id === 'unassigned') {
+                $selectedCraftsmanName = 'Unassigned';
+            } else {
+                $selectedCraftsmanName = Craftsman::where('id', $request->craftsman_id)->value('name');
+            }
+        }
+
+        return view('admin.work_orders.craftsman_all_print', [
+            'groupedByCraftsman'    => $report['grouped_by_craftsman'],
+            'flatRows'              => $report['flat_rows'],
+            'summary'               => $report['summary'],
+            'selectedCraftsmanName' => $selectedCraftsmanName,
+        ]);
+    }
+
+    /**
+     * Build grouped Craftsman All data across all statuses, grouped by Craftsman + Design Code + Weight + Length + Size.
+     *
+     * @return array{
+     *     grouped_by_craftsman: \Illuminate\Support\Collection<int, array<string, mixed>>,
+     *     flat_rows: \Illuminate\Support\Collection<int, array<string, mixed>>,
+     *     summary: array{total_craftsmen: int, total_groups: int, total_orders: int, total_quantity: int}
+     * }
+     */
+    protected function buildCraftsmanAllData(Request $request): array
+    {
+        $query = WorkOrder::with('craftsman')
+            ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc');
+
+        if ($request->filled('craftsman_id')) {
+            if ($request->craftsman_id === 'unassigned') {
+                $query->whereNull('craftsman_id');
+            } else {
+                $query->where('craftsman_id', (int) $request->craftsman_id);
+            }
+        }
+
+        if ($request->filled('from_date')) {
+            $query->whereDate('created_at', '>=', $request->from_date);
+        }
+
+        if ($request->filled('to_date')) {
+            $query->whereDate('created_at', '<=', $request->to_date);
+        }
+
+        if ($request->filled('search')) {
+            $this->applySearchFilter($query, $request->search);
+        }
+
+        if ($request->filled('design_code')) {
+            $query->where('design_code', $request->design_code);
+        }
+
+        if ($request->filled('product_name')) {
+            $query->where('product_name', $request->product_name);
+        }
+
+        $orders = $query->get();
+        $designNicknameMap = DesignCode::whereNotNull('nickname')
+            ->where('nickname', '!=', '')
+            ->pluck('nickname', 'code');
+
+        $groups = [];
+        foreach ($orders as $order) {
+            $craftsmanId = $order->craftsman_id ? (int) $order->craftsman_id : 0;
+            $craftsmanName = $order->craftsman?->name ?? 'Unassigned';
+
+            $rawCode = trim((string) ($order->design_code ?? ''));
+            $normCode = strtolower($rawCode);
+            $normWeight = $order->target_weight !== null ? number_format((float) $order->target_weight, 3, '.', '') : '';
+            $rawLength = trim((string) ($order->length ?? ''));
+            $normLength = strtolower($rawLength);
+            $rawSize = trim((string) ($order->size ?? ''));
+            $normSize = strtolower($rawSize);
+
+            $groupKey = implode('|', [$craftsmanId, $normCode, $normWeight, $normLength, $normSize]);
+
+            if (! isset($groups[$groupKey])) {
+                $groups[$groupKey] = [
+                    'craftsman_id'      => $craftsmanId,
+                    'craftsman_name'    => $craftsmanName,
+                    'design_code'       => $rawCode !== '' ? $rawCode : '-',
+                    'target_weight_raw' => $order->target_weight !== null ? (float) $order->target_weight : null,
+                    'target_weight'     => $order->target_weight !== null ? number_format((float) $order->target_weight, 3) : '-',
+                    'length'            => $rawLength !== '' ? $rawLength : '-',
+                    'size'              => $rawSize !== '' ? $rawSize : '-',
+                    'ref_list'          => [],
+                    'product_list'      => [],
+                    'nickname_list'     => [],
+                    'dates'             => [],
+                    'order_count'       => 0,
+                    'total_quantity'    => 0,
+                ];
+            }
+
+            $ref = trim((string) ($order->reference_no ?? ''));
+            if ($ref !== '' && ! in_array($ref, $groups[$groupKey]['ref_list'], true)) {
+                $groups[$groupKey]['ref_list'][] = $ref;
+            }
+
+            $product = trim((string) ($order->product_name ?? ''));
+            if ($product !== '' && ! in_array($product, $groups[$groupKey]['product_list'], true)) {
+                $groups[$groupKey]['product_list'][] = $product;
+            }
+
+            $nickname = trim((string) ($order->design_nickname ?? ''));
+            if ($nickname === '' || $nickname === $order->design_code) {
+                $mappedNick = trim((string) ($designNicknameMap[$order->design_code] ?? ''));
+                $nickname = ($mappedNick !== '' && $mappedNick !== $order->design_code) ? $mappedNick : '';
+            }
+            if ($nickname !== '' && ! in_array($nickname, $groups[$groupKey]['nickname_list'], true)) {
+                $groups[$groupKey]['nickname_list'][] = $nickname;
+            }
+
+            if ($order->created_at) {
+                $groups[$groupKey]['dates'][] = $order->created_at->copy()->timezone('Asia/Kolkata');
+            }
+
+            $groups[$groupKey]['order_count']++;
+            $groups[$groupKey]['total_quantity'] += (int) ($order->quantity ?? 0);
+        }
+
+        $flatRows = collect($groups)->map(function (array $g): array {
+            $dates = collect($g['dates'])->sort()->values();
+            $dateDisplay = '-';
+            if ($dates->isNotEmpty()) {
+                $firstDate = $dates->first()->format('d M Y');
+                $lastDate = $dates->last()->format('d M Y');
+                $dateDisplay = $firstDate === $lastDate ? $firstDate : "{$firstDate} - {$lastDate}";
+            }
+
+            return [
+                'craftsman_id'      => $g['craftsman_id'],
+                'craftsman_name'    => $g['craftsman_name'],
+                'reference_numbers' => ! empty($g['ref_list']) ? implode(', ', $g['ref_list']) : '-',
+                'ref_list'          => $g['ref_list'],
+                'product_names'     => ! empty($g['product_list']) ? implode(', ', $g['product_list']) : '-',
+                'design_nicknames'  => ! empty($g['nickname_list']) ? implode(', ', $g['nickname_list']) : '-',
+                'design_code'       => $g['design_code'],
+                'target_weight_raw' => $g['target_weight_raw'],
+                'target_weight'     => $g['target_weight'],
+                'length'            => $g['length'],
+                'size'              => $g['size'],
+                'order_count'       => $g['order_count'],
+                'total_quantity'    => $g['total_quantity'],
+                'date_display'      => $dateDisplay,
+            ];
+        })->sortBy([
+            fn (array $a, array $b) => strcasecmp($a['craftsman_name'], $b['craftsman_name']),
+            fn (array $a, array $b) => strcasecmp($a['design_code'], $b['design_code']),
+            fn (array $a, array $b) => ($a['target_weight_raw'] ?? -1) <=> ($b['target_weight_raw'] ?? -1),
+            fn (array $a, array $b) => strnatcasecmp($a['size'], $b['size']),
+            fn (array $a, array $b) => strnatcasecmp($a['length'], $b['length']),
+        ])->values();
+
+        $designTotals = [];
+        foreach ($flatRows as $row) {
+            $designKey = $row['craftsman_id'] . '|' . strtolower($row['design_code']);
+            if (! isset($designTotals[$designKey])) {
+                $designTotals[$designKey] = ['order_count' => 0, 'total_quantity' => 0];
+            }
+            $designTotals[$designKey]['order_count'] += $row['order_count'];
+            $designTotals[$designKey]['total_quantity'] += $row['total_quantity'];
+        }
+
+        $prevCraftsmanId = null;
+        $prevDesignCode = null;
+        $prevProduct = null;
+        $prevNickname = null;
+
+        $flatRows = $flatRows->map(function (array $row) use (&$prevCraftsmanId, &$prevDesignCode, &$prevProduct, &$prevNickname, $designTotals): array {
+            $isRepeatCode = ($prevCraftsmanId === $row['craftsman_id'])
+                && ($prevDesignCode !== null)
+                && strcasecmp($prevDesignCode, $row['design_code']) === 0;
+
+            $designKey = $row['craftsman_id'] . '|' . strtolower($row['design_code']);
+            $designOrderCount = $designTotals[$designKey]['order_count'] ?? $row['order_count'];
+            $designTotalQty = $designTotals[$designKey]['total_quantity'] ?? $row['total_quantity'];
+
+            $row['is_repeat_design_code'] = $isRepeatCode;
+            $row['display_design_code'] = $isRepeatCode ? '' : $row['design_code'];
+            $row['display_product_names'] = ($isRepeatCode && $prevProduct === $row['product_names']) ? '' : $row['product_names'];
+            $row['display_design_nicknames'] = ($isRepeatCode && $prevNickname === $row['design_nicknames']) ? '' : $row['design_nicknames'];
+            $row['design_order_count'] = $designOrderCount;
+            $row['design_total_quantity'] = $designTotalQty;
+            $row['display_design_order_count'] = $isRepeatCode ? null : $designOrderCount;
+            $row['display_design_total_quantity'] = $isRepeatCode ? null : $designTotalQty;
+
+            $prevCraftsmanId = $row['craftsman_id'];
+            $prevDesignCode = $row['design_code'];
+            $prevProduct = $row['product_names'];
+            $prevNickname = $row['design_nicknames'];
+
+            return $row;
+        })->values();
+
+        $groupedByCraftsman = $flatRows->groupBy('craftsman_id')->map(function ($rows) {
+            $first = $rows->first();
+
+            return [
+                'craftsman_id'   => $first['craftsman_id'],
+                'craftsman_name' => $first['craftsman_name'],
+                'rows'           => $rows->values(),
+                'group_count'    => $rows->count(),
+                'order_count'    => $rows->sum('order_count'),
+                'total_quantity' => $rows->sum('total_quantity'),
+            ];
+        })->values();
+
+        return [
+            'grouped_by_craftsman' => $groupedByCraftsman,
+            'flat_rows'            => $flatRows,
+            'summary'              => [
+                'total_craftsmen' => $groupedByCraftsman->count(),
+                'total_groups'    => $flatRows->count(),
+                'total_orders'    => $flatRows->sum('order_count'),
+                'total_quantity'  => $flatRows->sum('total_quantity'),
+            ],
+        ];
     }
 }

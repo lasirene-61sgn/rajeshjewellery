@@ -18,7 +18,15 @@
             <h1 class="text-2xl font-bold text-slate-800">Work Orders</h1>
             <p class="text-sm text-slate-500">Track jewelry fabrication, allocate craftsmen, and approve finished pieces.</p>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+            <a href="{{ route('admin.work_orders.craftsman-all', array_filter(request()->only(['craftsman_id', 'from_date', 'to_date', 'search', 'design_code', 'product_name']))) }}"
+               class="inline-flex items-center px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-lg shadow-sm transition-colors">
+                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+                </svg>
+                Craftsman All
+            </a>
+
             <form method="POST" action="{{ route('admin.work_orders.export') }}" class="inline">
                 @csrf
                 <input type="hidden" name="tab" value="{{ $currentTab }}">

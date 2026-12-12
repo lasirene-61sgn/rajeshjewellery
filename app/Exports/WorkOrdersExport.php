@@ -16,7 +16,9 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class WorkOrdersExport implements FromCollection, ShouldAutoSize, WithColumnFormatting, WithHeadings, WithMapping, WithStyles
 {
-    public function __construct(protected Enumerable $orders) {}
+    public function __construct(protected Enumerable $orders)
+    {
+    }
 
     public function collection(): Enumerable
     {
@@ -46,7 +48,7 @@ class WorkOrdersExport implements FromCollection, ShouldAutoSize, WithColumnForm
     {
         return [
             $row->reference_no ?? '-',
-            $row->work_order_no ?? '-',
+            $row->craftsman_serial_no ?? '-',
             $row->design_code ?? '-',
             $row->target_weight !== null ? (float) $row->target_weight : null,
             $row->length ?: ($row->size ?: '-'),

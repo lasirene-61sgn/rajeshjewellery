@@ -73,6 +73,9 @@ Route::middleware(['web', 'auth:admin'])->prefix('admin')->name('admin.')->group
     Route::post('work-orders/bulk-print', [AdminWorkOrderController::class, 'bulkPrint'])->name('work_orders.bulk-print');
     Route::match(['get', 'post'], 'work-orders/export', [AdminWorkOrderController::class, 'export'])->name('work_orders.export');
     Route::post('work-orders/bulk-export', [AdminWorkOrderController::class, 'export'])->name('work_orders.bulk-export');
+    Route::get('work-orders/craftsman-all', [AdminWorkOrderController::class, 'craftsmanAll'])->name('work_orders.craftsman-all');
+    Route::get('work-orders/craftsman-all/export', [AdminWorkOrderController::class, 'craftsmanAllExport'])->name('work_orders.craftsman-all.export');
+    Route::get('work-orders/craftsman-all/print', [AdminWorkOrderController::class, 'craftsmanAllPrint'])->name('work_orders.craftsman-all.print');
 
     // Explicit craftsman resource routes
     Route::get('work-orders/{workOrder}/print', [AdminWorkOrderController::class, 'print'])->name('work_orders.print');
