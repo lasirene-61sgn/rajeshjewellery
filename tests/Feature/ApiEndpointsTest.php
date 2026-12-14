@@ -132,7 +132,14 @@ class ApiEndpointsTest extends TestCase
                     'current_tab',
                     'counts',
                     'tabs',
-                    'items',
+                    'items' => [
+                        '*' => [
+                            'created_date',
+                            'created_date_formatted',
+                            'created_at',
+                            'timestamps' => ['created_at'],
+                        ],
+                    ],
                     'pagination' => ['current_page', 'last_page', 'per_page', 'total', 'from', 'to', 'has_more_pages', 'next_page_url', 'prev_page_url'],
                 ],
             ]);
@@ -217,7 +224,14 @@ class ApiEndpointsTest extends TestCase
                     'current_tab',
                     'counts',
                     'tabs',
-                    'items',
+                    'items' => [
+                        '*' => [
+                            'created_date',
+                            'created_date_formatted',
+                            'created_at',
+                            'timestamps' => ['created_at'],
+                        ],
+                    ],
                     'pagination' => ['current_page', 'last_page', 'per_page', 'total', 'from', 'to', 'has_more_pages', 'next_page_url', 'prev_page_url'],
                 ],
             ]);
