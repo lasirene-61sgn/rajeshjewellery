@@ -15,20 +15,29 @@ class Craftsman extends Authenticatable
     protected $table = 'craftsmen';
 
     protected $fillable = [
-        'name', 'email', 'password', 'plain_password', 'session_id', 'is_active', 'mobile'
+        'name',
+        'email',
+        'password',
+        'plain_password',
+        'session_id',
+        'fcm_token',
+        'is_active',
+        'mobile'
     ];
 
     protected $hidden = [
         'password',
-        'remember_token'
+        'remember_token',
+        'fcm_token',
     ];
 
-    protected function casts(): array{
-        return[
-        'password' => 'hashed',
-        'is_active' => 'boolean'
-    ];
-    } 
+    protected function casts(): array
+    {
+        return [
+            'password' => 'hashed',
+            'is_active' => 'boolean'
+        ];
+    }
 
     public function designCodes(): BelongsToMany
     {

@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    'firebase' => [
+        'enabled'     => env('FIREBASE_ENABLED', true),
+        'credentials' => env('FIREBASE_CREDENTIALS'),
+        'project_id'  => env('FIREBASE_PROJECT_ID'),
+    ],
+
 ];

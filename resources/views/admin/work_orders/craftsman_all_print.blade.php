@@ -56,9 +56,14 @@
             <div
                 class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-200 pb-3 mb-3">
                 <div>
-                    <h1 class="text-xl font-bold text-slate-900">Craftsman All — Work Orders Summary</h1>
+                    <h1 class="text-xl font-bold text-slate-900">
+                        {{ ($currentTab ?? 'all') !== 'all' ? 'Craftsman ' . ($statusOptions[$currentTab] ?? ucfirst($currentTab)) : 'Craftsman All' }} — Work Orders Summary
+                    </h1>
                     <p class="text-xs text-slate-500">
                         Generated: {{ \Carbon\Carbon::now('Asia/Kolkata')->format('d M Y, h:i A') }}
+                        @if(($currentTab ?? 'all') !== 'all')
+                            &bull; Status: <strong>{{ $statusOptions[$currentTab] ?? ucfirst(str_replace('_', ' ', $currentTab)) }}</strong>
+                        @endif
                         @if($selectedCraftsmanName)
                             &bull; Craftsman: <strong>{{ $selectedCraftsmanName }}</strong>
                         @endif

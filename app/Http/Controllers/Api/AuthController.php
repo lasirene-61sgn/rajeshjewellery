@@ -19,9 +19,10 @@ class AuthController extends Controller
     public function login(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'login'    => ['required', 'string'],
-            'password' => ['required', 'string'],
-            'role'     => ['nullable', 'string', 'in:admin,craftsman'],
+            'login'     => ['required', 'string'],
+            'password'  => ['required', 'string'],
+            'role'      => ['nullable', 'string', 'in:admin,craftsman'],
+            'fcm_token' => ['nullable', 'string', 'max:512'],
         ]);
 
         $login = trim($validated['login']);
@@ -71,7 +72,15 @@ class AuthController extends Controller
         // 3. Enforce Single-Device Session: Revoke all existing tokens across any previous devices
         $user->tokens()->delete();
 
-        // 4. Issue a new personal access token for this device
+        // 4. Persist or clear craftsman FCM token when provided on login
+        if ($user instanceof Craftsman && $request->exists('fcm_token')) {
+            $fcmToken = isset($validated['fcm_token']) ? trim($validated['fcm_token']) : '';
+            $user->forceFill([
+                'fcm_token' => $fcmToken !== '' ? $fcmToken : null,
+            ])->save();
+        }
+
+        // 5. Issue a new personal access token for this device
         $token = $user->createToken('mobile_app')->plainTextToken;
 
         return response()->json([
@@ -122,7 +131,12 @@ class AuthController extends Controller
      */
     public function logout(Request $request): JsonResponse
     {
-        $request->user()->currentAccessToken()->delete();
+        $user = $request->user();
+        $user->currentAccessToken()?->delete();
+
+        if ($user instanceof Craftsman) {
+            $user->forceFill(['fcm_token' => null])->save();
+        }
 
         return response()->json([
             'success' => true,

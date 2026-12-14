@@ -8,8 +8,20 @@
     <!-- Top Header -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-bold text-slate-800">Craftsman All</h1>
-            <p class="text-sm text-slate-500">Grouped work orders by Craftsman, Design Code, Weight, Length, and Size across all statuses.</p>
+            <div class="flex flex-wrap items-center gap-2.5">
+                <h1 class="text-2xl font-bold text-slate-800">
+                    {{ $currentTab !== 'all' ? 'Craftsman ' . ($statusOptions[$currentTab] ?? ucfirst($currentTab)) : 'Craftsman All' }}
+                </h1>
+                @if($currentTab !== 'all')
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-100 text-sky-800 border border-sky-200">
+                        Status: {{ $statusOptions[$currentTab] ?? ucfirst(str_replace('_', ' ', $currentTab)) }}
+                    </span>
+                @endif
+            </div>
+            <p class="text-sm text-slate-500">
+                Grouped work orders by Craftsman, Design Code, Weight, Length, and Size
+                {{ $currentTab !== 'all' ? 'for ' . ($statusOptions[$currentTab] ?? $currentTab) . ' status.' : 'across all statuses.' }}
+            </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5">
@@ -29,7 +41,7 @@
                 Download / Print PDF
             </a>
 
-            <a href="{{ route('admin.work_orders.index') }}"
+            <a href="{{ route('admin.work_orders.index', $currentTab !== 'all' ? ['tab' => $currentTab] : []) }}"
                class="inline-flex items-center px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-sm font-medium rounded-lg shadow-sm transition-colors">
                 Back to Work Orders
             </a>
@@ -38,7 +50,13 @@
 
     <!-- Filters (Filtered or Without Filter) -->
     <form method="GET" action="{{ route('admin.work_orders.craftsman-all') }}" class="bg-white border border-slate-200 rounded-xl shadow-sm p-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+        @if(request('design_code'))
+            <input type="hidden" name="design_code" value="{{ request('design_code') }}">
+        @endif
+        @if(request('product_name'))
+            <input type="hidden" name="product_name" value="{{ request('product_name') }}">
+        @endif
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
             <div>
                 <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Craftsman</label>
                 <select name="craftsman_id" class="w-full text-xs border-slate-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 py-2">
@@ -47,6 +65,17 @@
                     @foreach($craftsmen as $c)
                         <option value="{{ $c->id }}" {{ (string) request('craftsman_id') === (string) $c->id ? 'selected' : '' }}>
                             {{ $c->name }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Status</label>
+                <select name="tab" class="w-full text-xs border-slate-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 py-2">
+                    @foreach($statusOptions as $tabKey => $tabLabel)
+                        <option value="{{ $tabKey }}" {{ $currentTab === $tabKey ? 'selected' : '' }}>
+                            {{ $tabLabel }}
                         </option>
                     @endforeach
                 </select>

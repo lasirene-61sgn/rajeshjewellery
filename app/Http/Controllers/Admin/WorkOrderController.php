@@ -8,7 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Craftsman;
 use App\Models\DesignCode;
 use App\Models\WorkOrder;
+use App\Services\FirebaseNotificationService;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -248,18 +250,7 @@ class WorkOrderController extends Controller
         $baseQuery = clone $query;
 
         // 4. Tab Status Filtering
-        match ($currentTab) {
-            'pending' => $query->where('status', 'pending'),
-            'allocated' => $query->where('status', 'allocated'),
-            'in_process' => $query->where('status', 'in_process'),
-            'rejected' => $query->where('status', 'rejected'),
-            'partially_completed' => $query->where('status', 'partially_completed'),
-            'returned' => $query->where('status', 'returned'),
-            'for_approval' => $query->where('status', 'for_approval'),
-            'completed' => $query->where('status', 'completed'),
-            'overdue' => $query->where('status', '!=', 'completed')->whereDate('due_date', '<', Carbon::today()),
-            default => null,
-        };
+        $this->applyTabStatusFilter($query, $currentTab);
 
         // Tab Badges Counts
         $counts = [
@@ -596,6 +587,10 @@ class WorkOrderController extends Controller
             ]
         );
 
+        if ($craftsman) {
+            app(FirebaseNotificationService::class)->notifyWorkOrderAllocated($workOrder, $isReallocate);
+        }
+
         $msg = $isReallocate
             ? "Order {$workOrder->work_order_no} reallocated to craftsman successfully (S.No: #{$serialNo})."
             : "Order {$workOrder->work_order_no} allocated to craftsman (S.No: #{$serialNo}).";
@@ -656,6 +651,10 @@ class WorkOrderController extends Controller
                     'due_date'            => $request->due_date ?? optional($workOrder->due_date)->format('Y-m-d'),
                 ]
             );
+        }
+
+        if ($craftsman && $orders->isNotEmpty()) {
+            app(FirebaseNotificationService::class)->notifyBulkWorkOrdersAllocated($craftsman->id, $orders->count(), 'bulk');
         }
 
         return back()->with('success', count($request->order_ids) . ' work orders successfully allocated.');
@@ -1492,7 +1491,7 @@ class WorkOrderController extends Controller
     }
 
     /**
-     * Display the Craftsman All grouped work-orders summary page (regardless of status tab).
+     * Display the Craftsman All grouped work-orders summary page, optionally filtered by status tab.
      */
     public function craftsmanAll(Request $request): View
     {
@@ -1504,6 +1503,8 @@ class WorkOrderController extends Controller
             'flatRows'           => $report['flat_rows'],
             'summary'            => $report['summary'],
             'craftsmen'          => $craftsmen,
+            'currentTab'         => $report['current_tab'],
+            'statusOptions'      => $this->craftsmanAllStatusOptions(),
         ]);
     }
 
@@ -1518,7 +1519,8 @@ class WorkOrderController extends Controller
             return back()->with('error', 'No work orders found to export.');
         }
 
-        $fileName = 'craftsman_all_work_orders_' . Carbon::now()->format('Y-m-d_His') . '.xlsx';
+        $statusSuffix = $report['current_tab'] !== 'all' ? "_{$report['current_tab']}" : '_all';
+        $fileName = "craftsman{$statusSuffix}_work_orders_" . Carbon::now()->format('Y-m-d_His') . '.xlsx';
 
         return Excel::download(new CraftsmanAllExport($report['flat_rows']), $fileName);
     }
@@ -1544,13 +1546,57 @@ class WorkOrderController extends Controller
             'flatRows'              => $report['flat_rows'],
             'summary'               => $report['summary'],
             'selectedCraftsmanName' => $selectedCraftsmanName,
+            'currentTab'            => $report['current_tab'],
+            'statusOptions'         => $this->craftsmanAllStatusOptions(),
         ]);
     }
 
     /**
-     * Build grouped Craftsman All data across all statuses, grouped by Craftsman + Design Code + Weight + Length + Size.
+     * Apply the status tab constraint to a WorkOrder query.
+     */
+    protected function applyTabStatusFilter(Builder $query, string $tab): void
+    {
+        match ($tab) {
+            'pending'             => $query->where('status', 'pending'),
+            'allocated'           => $query->where('status', 'allocated'),
+            'in_process'          => $query->where('status', 'in_process'),
+            'rejected'            => $query->where('status', 'rejected'),
+            'partially_completed' => $query->where('status', 'partially_completed'),
+            'returned'            => $query->where('status', 'returned'),
+            'for_approval'        => $query->where('status', 'for_approval'),
+            'completed'           => $query->where('status', 'completed'),
+            'overdue'             => $query->where('status', '!=', 'completed')->whereDate('due_date', '<', Carbon::today()),
+            default               => null,
+        };
+    }
+
+    /**
+     * Get the ordered map of status tab keys to display labels for Craftsman All.
+     *
+     * @return array<string, string>
+     */
+    protected function craftsmanAllStatusOptions(): array
+    {
+        return [
+            'all'                 => 'All Statuses',
+            'pending'             => 'Pending',
+            'allocated'           => 'Allocated',
+            'in_process'          => 'In Process',
+            'for_approval'        => 'For Approval',
+            'partially_completed' => 'Partially Completed',
+            'completed'           => 'Completed',
+            'rejected'            => 'Rejected',
+            'returned'            => 'Returned',
+            'overdue'             => 'Overdue',
+        ];
+    }
+
+    /**
+     * Build grouped Craftsman All data (across all statuses or filtered by status tab),
+     * grouped by Craftsman + Design Code + Weight + Length + Size.
      *
      * @return array{
+     *     current_tab: string,
      *     grouped_by_craftsman: \Illuminate\Support\Collection<int, array<string, mixed>>,
      *     flat_rows: \Illuminate\Support\Collection<int, array<string, mixed>>,
      *     summary: array{total_craftsmen: int, total_groups: int, total_orders: int, total_quantity: int}
@@ -1558,9 +1604,15 @@ class WorkOrderController extends Controller
      */
     protected function buildCraftsmanAllData(Request $request): array
     {
+        $statusOptions = $this->craftsmanAllStatusOptions();
+        $requestedTab = (string) ($request->query('tab') ?: $request->query('status') ?: 'all');
+        $currentTab = array_key_exists($requestedTab, $statusOptions) ? $requestedTab : 'all';
+
         $query = WorkOrder::with('craftsman')
             ->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc');
+
+        $this->applyTabStatusFilter($query, $currentTab);
 
         if ($request->filled('craftsman_id')) {
             if ($request->craftsman_id === 'unassigned') {
@@ -1743,6 +1795,7 @@ class WorkOrderController extends Controller
         })->values();
 
         return [
+            'current_tab'          => $currentTab,
             'grouped_by_craftsman' => $groupedByCraftsman,
             'flat_rows'            => $flatRows,
             'summary'              => [

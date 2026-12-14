@@ -120,4 +120,94 @@ class CraftsmanAllTest extends TestCase
                 && $rows[1]['display_design_total_quantity'] === null;
         });
     }
+
+    public function test_craftsman_all_filters_by_selected_status_tab_for_view_print_and_export(): void
+    {
+        $admin = Admin::create([
+            'name'      => 'Admin CraftsmanTab',
+            'email'     => 'admin_catab_' . uniqid() . '@example.com',
+            'password'  => Hash::make('secret123'),
+            'is_active' => true,
+        ]);
+
+        $craftsman = Craftsman::create([
+            'name'      => 'Tab Artisan ' . uniqid(),
+            'email'     => 'tab_art_' . uniqid() . '@example.com',
+            'mobile'    => '95' . rand(10000000, 99999999),
+            'password'  => Hash::make('secret123'),
+            'is_active' => true,
+        ]);
+
+        WorkOrder::create([
+            'work_order_no' => 'WO-TAB-ALLOC-' . uniqid(),
+            'reference_no'  => 'REF-ONLY-ALLOCATED',
+            'product_name'  => 'Gold Ring',
+            'design_code'   => 'DC-TAB-101',
+            'target_weight' => 5.500,
+            'size'          => '12',
+            'quantity'      => 2,
+            'craftsman_id'  => $craftsman->id,
+            'status'        => 'allocated',
+        ]);
+
+        WorkOrder::create([
+            'work_order_no' => 'WO-TAB-COMP-' . uniqid(),
+            'reference_no'  => 'REF-ONLY-COMPLETED',
+            'product_name'  => 'Gold Ring',
+            'design_code'   => 'DC-TAB-101',
+            'target_weight' => 5.500,
+            'size'          => '12',
+            'quantity'      => 3,
+            'craftsman_id'  => $craftsman->id,
+            'status'        => 'completed',
+        ]);
+
+        // Index page Allocated tab should link Craftsman All with tab=allocated
+        $indexRes = $this->actingAs($admin, 'admin')->get(route('admin.work_orders.index', [
+            'tab' => 'allocated',
+        ]));
+        $indexRes->assertOk()
+            ->assertSee('tab=allocated', false);
+
+        // Craftsman All with tab=allocated shows only allocated status
+        $viewRes = $this->actingAs($admin, 'admin')->get(route('admin.work_orders.craftsman-all', [
+            'craftsman_id' => $craftsman->id,
+            'tab'          => 'allocated',
+        ]));
+        $viewRes->assertOk()
+            ->assertSee('REF-ONLY-ALLOCATED')
+            ->assertDontSee('REF-ONLY-COMPLETED')
+            ->assertViewHas('currentTab', 'allocated')
+            ->assertViewHas('summary', [
+                'total_craftsmen' => 1,
+                'total_groups'    => 1,
+                'total_orders'    => 1,
+                'total_quantity'  => 2,
+            ]);
+
+        // Print PDF with tab=allocated shows only allocated status
+        $printRes = $this->actingAs($admin, 'admin')->get(route('admin.work_orders.craftsman-all.print', [
+            'craftsman_id' => $craftsman->id,
+            'tab'          => 'allocated',
+        ]));
+        $printRes->assertOk()
+            ->assertSee('REF-ONLY-ALLOCATED')
+            ->assertDontSee('REF-ONLY-COMPLETED')
+            ->assertSee('Status:');
+
+        // Excel export with tab=allocated exports only allocated status
+        Excel::fake();
+        $exportRes = $this->actingAs($admin, 'admin')->get(route('admin.work_orders.craftsman-all.export', [
+            'craftsman_id' => $craftsman->id,
+            'tab'          => 'allocated',
+        ]));
+        $exportRes->assertSuccessful();
+        Excel::assertDownloaded(function (CraftsmanAllExport $export): bool {
+            $rows = $export->collection();
+
+            return $rows->count() === 1
+                && $rows[0]['reference_numbers'] === 'REF-ONLY-ALLOCATED'
+                && (int) $rows[0]['total_quantity'] === 2;
+        });
+    }
 }

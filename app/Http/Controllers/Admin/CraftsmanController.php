@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Craftsman;
 use App\Models\DesignCode;
 use App\Models\WorkOrder;
+use App\Services\FirebaseNotificationService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -349,6 +350,8 @@ class CraftsmanController extends Controller
                     ]
                 );
             }
+
+            app(FirebaseNotificationService::class)->notifyBulkWorkOrdersAllocated($craftsman->id, $allocatedCount, 'auto_assign');
         }
 
         return redirect()->back()->with('success', "{$allocatedCount} orders have been allocated and sent to the Allocated tab. {$missingImagesCount} images are not added.");
