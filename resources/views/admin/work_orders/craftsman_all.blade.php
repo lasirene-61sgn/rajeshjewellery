@@ -165,6 +165,7 @@
                                     <th class="px-4 py-3 text-center font-bold">Design Total Qty</th>
                                     <th class="px-4 py-3 text-right font-bold">Weight (g)</th>
                                     <th class="px-4 py-3 text-left font-bold">Size</th>
+                                    <th class="px-4 py-3 text-left font-bold">Order Type</th>
                                     <!-- <th class="px-4 py-3 text-left font-bold">Length</th> -->
                                     <th class="px-4 py-3 text-center font-bold">WO Count</th>
                                     <th class="px-4 py-3 text-center font-bold">Qty</th>
@@ -191,6 +192,7 @@
                                         </td>
                                         <td class="px-4 py-3 text-right font-semibold text-slate-800">{{ $row['target_weight'] }}</td>
                                         <td class="px-4 py-3 text-slate-700">{{ $row['size'] }}</td>
+                                        <td class="px-4 py-3 text-slate-700">{{ $row['order_type'] }}</td>
                                         <!-- <td class="px-4 py-3 text-slate-700">{{ $row['length'] }}</td> -->
                                         <td class="px-4 py-3 text-center">
                                             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">

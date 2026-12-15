@@ -270,10 +270,10 @@ class WorkOrderController extends Controller
         $subcategories = WorkOrder::whereNotNull('subcategory')->where('subcategory', '!=', '')->distinct()->pluck('subcategory')->sort()->values();
         $nicknames = DesignCode::whereNotNull('nickname')->where('nickname', '!=', '')->whereColumn('nickname', '!=', 'code')->orderBy('nickname')->pluck('nickname')->unique()->values();
         $orderTypes = WorkOrder::whereNotNull('order_type')->where('order_type', '!=', '')->distinct()->pluck('order_type');
-        if (! $orderTypes->contains(fn ($val) => strcasecmp($val, 'ESO') === 0)) {
+        if (! $orderTypes->contains(fn($val) => strcasecmp($val, 'ESO') === 0)) {
             $orderTypes->push('ESO');
         }
-        if (! $orderTypes->contains(fn ($val) => strcasecmp($val, 'Returned') === 0)) {
+        if (! $orderTypes->contains(fn($val) => strcasecmp($val, 'Returned') === 0)) {
             $orderTypes->push('Returned');
         }
         $orderTypes = $orderTypes->sort()->values();
@@ -952,6 +952,119 @@ class WorkOrderController extends Controller
         return view('admin.work_orders.print', compact('workOrders'));
     }
 
+    // public function export(Request $request): BinaryFileResponse|RedirectResponse
+    // {
+    //     // 1. If specific order IDs are selected (checkbox selection)
+    //     if ($request->has('order_ids') && ! empty($request->order_ids)) {
+    //         $orderIds = is_array($request->order_ids) ? $request->order_ids : explode(',', (string) $request->order_ids);
+    //         $orderIds = array_filter(array_map('trim', $orderIds));
+
+    //         $orders = WorkOrder::whereIn('id', $orderIds)
+    //             ->orderBy('created_at', 'desc')
+    //             ->orderBy('id', 'desc')
+    //             ->get();
+
+    //         $fileName = 'work_orders_selected_' . Carbon::now()->format('Y-m-d_His') . '.xlsx';
+    //     } else {
+    //         // 2. Otherwise apply tab and filter toolbar parameters
+    //         $currentTab = $request->input('tab', 'all');
+    //         $query = WorkOrder::query()->orderBy('created_at', 'desc')->orderBy('id', 'desc');
+
+    //         if ($request->filled('search')) {
+    //             $this->applySearchFilter($query, $request->search);
+    //         }
+
+    //         if ($request->filled('reference_no')) {
+    //             $this->applyRefNoFilter($query, $request->reference_no);
+    //         }
+
+    //         if ($request->filled('category')) {
+    //             $query->where('category', $request->category);
+    //         }
+
+    //         if ($request->filled('subcategory')) {
+    //             $query->where('subcategory', $request->subcategory);
+    //         }
+
+    //         if ($request->filled('craftsman_id')) {
+    //             $craftsmanId = $request->craftsman_id;
+    //             $query->where(function ($q) use ($craftsmanId) {
+    //                 $q->where('craftsman_id', $craftsmanId)
+    //                     ->orWhereExists(function ($sub) use ($craftsmanId) {
+    //                         $sub->select(DB::raw(1))
+    //                             ->from('design_codes')
+    //                             ->join('craftsman_design_code', 'design_codes.id', '=', 'craftsman_design_code.design_code_id')
+    //                             ->whereColumn('design_codes.code', 'work_orders.design_code')
+    //                             ->where('craftsman_design_code.craftsman_id', $craftsmanId);
+    //                     });
+    //             });
+    //         }
+
+    //         if ($request->filled('design_code')) {
+    //             $query->where('design_code', $request->design_code);
+    //         }
+
+    //         if ($request->filled('product_name')) {
+    //             $query->where('product_name', $request->product_name);
+    //         }
+
+    //         $selectedOrderTypes = $request->input('order_type');
+    //         if (! empty($selectedOrderTypes)) {
+    //             if (is_string($selectedOrderTypes)) {
+    //                 $selectedOrderTypes = array_values(array_filter(array_map('trim', explode(',', $selectedOrderTypes))));
+    //             } elseif (is_array($selectedOrderTypes)) {
+    //                 $selectedOrderTypes = array_values(array_filter(array_map('trim', $selectedOrderTypes)));
+    //             } else {
+    //                 $selectedOrderTypes = [];
+    //             }
+    //             if (! empty($selectedOrderTypes)) {
+    //                 $this->applyOrderTypeFilter($query, $selectedOrderTypes);
+    //             }
+    //         }
+
+    //         if ($request->filled('nickname')) {
+    //             $nickFilter = trim($request->nickname);
+    //             $query->where(function ($q) use ($nickFilter) {
+    //                 $q->where('design_nickname', $nickFilter)
+    //                     ->orWhereExists(function ($sub) use ($nickFilter) {
+    //                         $sub->select(DB::raw(1))
+    //                             ->from('design_codes')
+    //                             ->whereColumn('design_codes.code', 'work_orders.design_code')
+    //                             ->where('design_codes.nickname', $nickFilter);
+    //                     });
+    //             });
+    //         }
+
+    //         if ($request->filled('from_date')) {
+    //             $query->whereDate('created_at', '>=', $request->from_date);
+    //         }
+
+    //         if ($request->filled('to_date')) {
+    //             $query->whereDate('created_at', '<=', $request->to_date);
+    //         }
+
+    //         match ($currentTab) {
+    //             'pending' => $query->where('status', 'pending'),
+    //             'allocated' => $query->where('status', 'allocated'),
+    //             'in_process' => $query->where('status', 'in_process'),
+    //             'returned' => $query->where('status', 'returned'),
+    //             'for_approval' => $query->where('status', 'for_approval'),
+    //             'completed' => $query->where('status', 'completed'),
+    //             'overdue' => $query->where('status', '!=', 'completed')->whereDate('due_date', '<', Carbon::today()),
+    //             default => null,
+    //         };
+
+    //         $orders = $query->get();
+    //         $fileName = 'work_orders_' . $currentTab . '_' . Carbon::now()->format('Y-m-d_His') . '.xlsx';
+    //     }
+
+    //     if ($orders->isEmpty()) {
+    //         return back()->with('error', 'No orders found to export.');
+    //     }
+
+    //     return Excel::download(new WorkOrdersExport($orders), $fileName);
+    // }
+
     public function export(Request $request): BinaryFileResponse|RedirectResponse
     {
         // 1. If specific order IDs are selected (checkbox selection)
@@ -1043,19 +1156,21 @@ class WorkOrderController extends Controller
                 $query->whereDate('created_at', '<=', $request->to_date);
             }
 
+            $combinedTabs = ['allocated', 'in_process', 'for_approval', 'partially_completed'];
+
             match ($currentTab) {
                 'pending' => $query->where('status', 'pending'),
-                'allocated' => $query->where('status', 'allocated'),
-                'in_process' => $query->where('status', 'in_process'),
+                'allocated', 'in_process', 'for_approval', 'partially_completed' => $query->whereIn('status', $combinedTabs),
                 'returned' => $query->where('status', 'returned'),
-                'for_approval' => $query->where('status', 'for_approval'),
                 'completed' => $query->where('status', 'completed'),
                 'overdue' => $query->where('status', '!=', 'completed')->whereDate('due_date', '<', Carbon::today()),
                 default => null,
             };
 
             $orders = $query->get();
-            $fileName = 'work_orders_' . $currentTab . '_' . Carbon::now()->format('Y-m-d_His') . '.xlsx';
+
+            $exportTabName = in_array($currentTab, $combinedTabs) ? 'combined_in_progress' : $currentTab;
+            $fileName = 'work_orders_' . $exportTabName . '_' . Carbon::now()->format('Y-m-d_His') . '.xlsx';
         }
 
         if ($orders->isEmpty()) {
@@ -1463,7 +1578,7 @@ class WorkOrderController extends Controller
             if ($hasEso) {
                 if ($hasCondition) {
                     $q->orWhere('order_type', 'ESO')
-                      ->orWhere('reference_no', 'like', '%ESO%');
+                        ->orWhere('reference_no', 'like', '%ESO%');
                 } else {
                     $q->where(function ($sub) {
                         $sub->where('order_type', 'ESO')
@@ -1511,15 +1626,39 @@ class WorkOrderController extends Controller
     /**
      * Download the Craftsman All grouped work-orders report as Excel (.xlsx).
      */
+    // public function craftsmanAllExport(Request $request): BinaryFileResponse|RedirectResponse
+    // {
+    //     $report = $this->buildCraftsmanAllData($request);
+
+    //     if ($report['flat_rows']->isEmpty()) {
+    //         return back()->with('error', 'No work orders found to export.');
+    //     }
+
+    //     $statusSuffix = $report['current_tab'] !== 'all' ? "_{$report['current_tab']}" : '_all';
+    //     $fileName = "craftsman{$statusSuffix}_work_orders_" . Carbon::now()->format('Y-m-d_His') . '.xlsx';
+
+    //     return Excel::download(new CraftsmanAllExport($report['flat_rows']), $fileName);
+    // }
+
     public function craftsmanAllExport(Request $request): BinaryFileResponse|RedirectResponse
     {
-        $report = $this->buildCraftsmanAllData($request);
+        $report = $this->buildCraftsmanAllData($request, true);
 
         if ($report['flat_rows']->isEmpty()) {
             return back()->with('error', 'No work orders found to export.');
         }
 
-        $statusSuffix = $report['current_tab'] !== 'all' ? "_{$report['current_tab']}" : '_all';
+        $combinedTabs = ['allocated', 'in_process', 'for_approval', 'partially_completed'];
+        $currentTab = $report['current_tab'];
+
+        if (in_array($currentTab, $combinedTabs)) {
+            $statusSuffix = '_combined_in_progress';
+        } elseif ($currentTab !== 'all') {
+            $statusSuffix = "_{$currentTab}";
+        } else {
+            $statusSuffix = '_all';
+        }
+
         $fileName = "craftsman{$statusSuffix}_work_orders_" . Carbon::now()->format('Y-m-d_His') . '.xlsx';
 
         return Excel::download(new CraftsmanAllExport($report['flat_rows']), $fileName);
@@ -1602,8 +1741,17 @@ class WorkOrderController extends Controller
      *     summary: array{total_craftsmen: int, total_groups: int, total_orders: int, total_quantity: int}
      * }
      */
-    protected function buildCraftsmanAllData(Request $request): array
+    protected function buildCraftsmanAllData(Request $request,bool $isExport = false): array
     {
+        // $statusOptions = $this->craftsmanAllStatusOptions();
+        // $requestedTab = (string) ($request->query('tab') ?: $request->query('status') ?: 'all');
+        // $currentTab = array_key_exists($requestedTab, $statusOptions) ? $requestedTab : 'all';
+
+        // $query = WorkOrder::with('craftsman')
+        //     ->orderBy('created_at', 'desc')
+        //     ->orderBy('id', 'desc');
+
+        // $this->applyTabStatusFilter($query, $currentTab);
         $statusOptions = $this->craftsmanAllStatusOptions();
         $requestedTab = (string) ($request->query('tab') ?: $request->query('status') ?: 'all');
         $currentTab = array_key_exists($requestedTab, $statusOptions) ? $requestedTab : 'all';
@@ -1612,7 +1760,13 @@ class WorkOrderController extends Controller
             ->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc');
 
-        $this->applyTabStatusFilter($query, $currentTab);
+        $combinedTabs = ['allocated', 'in_process', 'for_approval', 'partially_completed'];
+
+        if ($isExport && in_array($currentTab, $combinedTabs, true)) {
+            $query->whereIn('status', $combinedTabs);
+        } else {
+            $this->applyTabStatusFilter($query, $currentTab);
+        }
 
         if ($request->filled('craftsman_id')) {
             if ($request->craftsman_id === 'unassigned') {
@@ -1677,6 +1831,7 @@ class WorkOrderController extends Controller
                     'dates'             => [],
                     'order_count'       => 0,
                     'total_quantity'    => 0,
+                    'order_type_list'   => [],
                 ];
             }
 
@@ -1697,6 +1852,11 @@ class WorkOrderController extends Controller
             }
             if ($nickname !== '' && ! in_array($nickname, $groups[$groupKey]['nickname_list'], true)) {
                 $groups[$groupKey]['nickname_list'][] = $nickname;
+            }
+
+            $orderType = trim((string) ($order->order_type ?? ''));
+            if ($orderType !== '' && ! in_array($orderType, $groups[$groupKey]['order_type_list'], true)) {
+                $groups[$groupKey]['order_type_list'][] = $orderType;
             }
 
             if ($order->created_at) {
@@ -1731,13 +1891,14 @@ class WorkOrderController extends Controller
                 'order_count'       => $g['order_count'],
                 'total_quantity'    => $g['total_quantity'],
                 'date_display'      => $dateDisplay,
+                'order_type'        => ! empty($g['order_type_list']) ? implode(', ', $g['order_type_list']) : '-',
             ];
         })->sortBy([
-            fn (array $a, array $b) => strcasecmp($a['craftsman_name'], $b['craftsman_name']),
-            fn (array $a, array $b) => strcasecmp($a['design_code'], $b['design_code']),
-            fn (array $a, array $b) => ($a['target_weight_raw'] ?? -1) <=> ($b['target_weight_raw'] ?? -1),
-            fn (array $a, array $b) => strnatcasecmp($a['size'], $b['size']),
-            fn (array $a, array $b) => strnatcasecmp($a['length'], $b['length']),
+            fn(array $a, array $b) => strcasecmp($a['craftsman_name'], $b['craftsman_name']),
+            fn(array $a, array $b) => strcasecmp($a['design_code'], $b['design_code']),
+            fn(array $a, array $b) => ($a['target_weight_raw'] ?? -1) <=> ($b['target_weight_raw'] ?? -1),
+            fn(array $a, array $b) => strnatcasecmp($a['size'], $b['size']),
+            fn(array $a, array $b) => strnatcasecmp($a['length'], $b['length']),
         ])->values();
 
         $designTotals = [];
