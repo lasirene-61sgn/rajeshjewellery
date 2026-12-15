@@ -11,11 +11,19 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('work_orders', function (Blueprint $table) {
-            $table->unsignedInteger('completed_quantity')->default(0)->after('quantity');
-        });
+        if (! Schema::hasColumn('work_orders', 'completed_quantity')) {
+            Schema::table('work_orders', function (Blueprint $table) {
+                $table->unsignedInteger('completed_quantity')->default(0)->after('quantity');
+            });
+        }
 
-        \Illuminate\Support\Facades\DB::statement("ALTER TABLE work_orders MODIFY COLUMN status ENUM('pending', 'allocated', 'in_process', 'partially_completed', 'for_approval', 'returned', 'completed') NOT NULL DEFAULT 'pending'");
+        if (\Illuminate\Support\Facades\DB::getDriverName() === 'mysql') {
+            \Illuminate\Support\Facades\DB::statement("ALTER TABLE work_orders MODIFY COLUMN status ENUM('pending', 'allocated', 'in_process', 'partially_completed', 'for_approval', 'returned', 'completed') NOT NULL DEFAULT 'pending'");
+        } else {
+            Schema::table('work_orders', function (Blueprint $table) {
+                $table->string('status')->default('pending')->change();
+            });
+        }
     }
 
     /**
@@ -23,10 +31,14 @@ return new class extends Migration
      */
     public function down(): void
     {
-        \Illuminate\Support\Facades\DB::statement("ALTER TABLE work_orders MODIFY COLUMN status ENUM('pending', 'allocated', 'in_process', 'for_approval', 'returned', 'completed') NOT NULL DEFAULT 'pending'");
+        if (\Illuminate\Support\Facades\DB::getDriverName() === 'mysql') {
+            \Illuminate\Support\Facades\DB::statement("ALTER TABLE work_orders MODIFY COLUMN status ENUM('pending', 'allocated', 'in_process', 'for_approval', 'returned', 'completed') NOT NULL DEFAULT 'pending'");
+        }
 
-        Schema::table('work_orders', function (Blueprint $table) {
-            $table->dropColumn('completed_quantity');
-        });
+        if (Schema::hasColumn('work_orders', 'completed_quantity')) {
+            Schema::table('work_orders', function (Blueprint $table) {
+                $table->dropColumn('completed_quantity');
+            });
+        }
     }
 };

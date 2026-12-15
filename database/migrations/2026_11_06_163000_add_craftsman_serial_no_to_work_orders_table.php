@@ -12,9 +12,11 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('work_orders', function (Blueprint $table) {
-            $table->unsignedInteger('craftsman_serial_no')->nullable()->after('reference_no')->index();
-        });
+        if (! Schema::hasColumn('work_orders', 'craftsman_serial_no')) {
+            Schema::table('work_orders', function (Blueprint $table) {
+                $table->unsignedInteger('craftsman_serial_no')->nullable()->after('reference_no')->index();
+            });
+        }
 
         // Backfill craftsman_serial_no (1 to N) for existing orders grouped by craftsman
         $craftsmanIds = DB::table('work_orders')

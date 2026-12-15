@@ -11,9 +11,11 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('craftsmen', function (Blueprint $table): void {
-            $table->string('fcm_token', 512)->nullable()->after('session_id');
-        });
+        if (! Schema::hasColumn('craftsmen', 'fcm_token')) {
+            Schema::table('craftsmen', function (Blueprint $table): void {
+                $table->string('fcm_token', 512)->nullable()->after('session_id');
+            });
+        }
     }
 
     /**
@@ -21,8 +23,10 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('craftsmen', function (Blueprint $table): void {
-            $table->dropColumn('fcm_token');
-        });
+        if (Schema::hasColumn('craftsmen', 'fcm_token')) {
+            Schema::table('craftsmen', function (Blueprint $table): void {
+                $table->dropColumn('fcm_token');
+            });
+        }
     }
 };
