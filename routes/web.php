@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\SuperAdmin\AuthController;
+use App\Http\Controllers\SuperAdmin\AdminController;
 use App\Http\Controllers\Admin\CraftsmanController as AdminCraftsmanController;
 use App\Http\Controllers\Admin\CraftsmanImageController;
 // Admin Controllers
@@ -31,6 +33,17 @@ Route::get('/privacy-policy', function () {
 Route::get('/terms-and-conditions', function () {
     return view('terms');
 })->name('terms');
+
+//Super Admin Routes 
+Route::prefix('superadmin')->name('superadmin.')->group(function () {
+    Route::get('login', [AuthController::class, 'showLogin'])->name('login');
+    Route::post('login', [AuthController::class, 'login'])->name('login.submit');
+
+    Route::middleware('auth:superadmin')->group(function () {
+        Route::post('logout', [AuthController::class, 'logout'])->name('logout');
+        Route::resource('admins', AdminController::class);
+    });
+});
 
 /*
 |--------------------------------------------------------------------------

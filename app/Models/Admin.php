@@ -19,12 +19,18 @@ class Admin extends Authenticatable
     protected $fillable = [
         'name','email',
         'email_verified_at',
-        'session_id', 'password', 'is_active'
+        'session_id', 'password', 'plain_password', 'is_active'
     ];
 
     protected $casts = [
         'password',
         'remembertoken'
+    ];
+
+    protected $hidden = [
+        'password',
+        'plain_password',
+        'remember_token',
     ];
 
     #[Override]
@@ -33,6 +39,7 @@ class Admin extends Authenticatable
         return[
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'plain_password' => 'encrypted',
             'is_active' => 'boolean',
         ];
     }

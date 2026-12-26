@@ -61,12 +61,12 @@ class CraftsmanAllExport implements FromCollection, ShouldAutoSize, WithColumnFo
         return [
             $row['craftsman_name'] ?? 'Unassigned',
             $row['reference_numbers'] ?? '-',
-            $row['display_product_names'] ?? ($row['product_names'] ?? '-'),
+            $row['product_names'] ?? '-',
             $row['display_design_nicknames'] ?? ($row['design_nicknames'] ?? '-'),
             $row['design_code'] ?? 'No Design Code',
-            $row['order_type'] ?? 'No Order Type',
+            $this->resolveOrderType($row),
 
-            $row['target_weight_raw'] !== null ? (float) $row['target_weight_raw'] : null,
+            ($row['target_weight_raw'] ?? null) !== null ? (float) $row['target_weight_raw'] : null,
             $row['size'] ?? '-',
             (int) ($row['total_quantity'] ?? 0),
             // $row['display_design_order_count'] ?? null,
@@ -76,6 +76,43 @@ class CraftsmanAllExport implements FromCollection, ShouldAutoSize, WithColumnFo
 
             // $row['date_display'] ?? '-',
         ];
+    }
+
+    /**
+     * Resolve the Order Type value, appending "ESO" when any reference contains "ESO".
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private function resolveOrderType(array $row): string
+    {
+        $orderType = trim((string) ($row['order_type'] ?? ''));
+        $references = trim((string) ($row['reference_numbers'] ?? ''));
+        if ($references === '' && isset($row['ref_list']) && is_array($row['ref_list'])) {
+            $references = implode(', ', $row['ref_list']);
+        }
+
+        if (stripos($references, 'ESO') === false) {
+            return (string) ($row['order_type'] ?? 'No Order Type');
+        }
+
+        if ($orderType === '' || $orderType === '-') {
+            return 'ESO';
+        }
+
+        $types = array_values(array_filter(
+            array_map('trim', explode(',', $orderType)),
+            fn (string $type): bool => $type !== ''
+        ));
+
+        foreach ($types as $type) {
+            if (strcasecmp($type, 'ESO') === 0) {
+                return implode(', ', $types);
+            }
+        }
+
+        $types[] = 'ESO';
+
+        return implode(', ', $types);
     }
 
     /**
@@ -90,8 +127,8 @@ class CraftsmanAllExport implements FromCollection, ShouldAutoSize, WithColumnFo
             'D' => NumberFormat::FORMAT_TEXT,
             'E' => NumberFormat::FORMAT_TEXT,
             'F' => NumberFormat::FORMAT_TEXT,
-            'G' => '#,##0.########',
-            'H' => NumberFormat::FORMAT_NUMBER,
+            'G' => NumberFormat::FORMAT_GENERAL,
+            'H' => NumberFormat::FORMAT_GENERAL,
             'I' => NumberFormat::FORMAT_NUMBER,
             'J' => NumberFormat::FORMAT_TEXT,
             // 'J' => NumberFormat::FORMAT_TEXT,
