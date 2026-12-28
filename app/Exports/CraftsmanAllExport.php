@@ -66,7 +66,7 @@ class CraftsmanAllExport implements FromCollection, ShouldAutoSize, WithColumnFo
             $row['design_code'] ?? 'No Design Code',
             $this->resolveOrderType($row),
 
-            ($row['target_weight_raw'] ?? null) !== null ? (float) $row['target_weight_raw'] : null,
+            ($row['target_weight_raw'] ?? null) !== null ? (float) $row['target_weight_raw'] : ($row['target_weight'] ?? '-'),
             $row['size'] ?? '-',
             (int) ($row['total_quantity'] ?? 0),
             // $row['display_design_order_count'] ?? null,
@@ -127,7 +127,7 @@ class CraftsmanAllExport implements FromCollection, ShouldAutoSize, WithColumnFo
             'D' => NumberFormat::FORMAT_TEXT,
             'E' => NumberFormat::FORMAT_TEXT,
             'F' => NumberFormat::FORMAT_TEXT,
-            'G' => NumberFormat::FORMAT_GENERAL,
+            'G' => '#,##0.000',
             'H' => NumberFormat::FORMAT_GENERAL,
             'I' => NumberFormat::FORMAT_NUMBER,
             'J' => NumberFormat::FORMAT_TEXT,
